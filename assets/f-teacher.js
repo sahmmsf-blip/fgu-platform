@@ -24,7 +24,7 @@
     const btn = $("tGo"); spin(btn, true, "جارٍ الدخول…");
     try {
       const r = await rpc("fgu_login", { p_username: $("tUser").value.trim(), p_password: $("tPass").value, p_remember: $("tRem").checked }, true);
-      if (r.role !== "teacher") { spin(btn, false); return err("هذا حساب طالب؛ ادخل من صفحة الطلبة."); }
+      if (r.role !== "teacher" && !r.assistant) { spin(btn, false); return err("هذا حساب طالب؛ ادخل من صفحة الطلبة."); }
       setSession(r, $("tRem").checked); spin(btn, false);
       if (r.must_change) { tempPw = $("tPass").value; showLogin(true); return; }
       start();
@@ -47,11 +47,15 @@
     { g: "الإدارة" }, { v: "people", t: "الطلبة", ic: "users" }, { v: "settings", t: "الشعب والفصول والإعدادات", ic: "key" }
   ];
   const BNAV = [["dash", "home", "القيادة"], ["assess", "file", "التقويمات"], ["book", "award", "العلامات"], ["people", "users", "الطلبة"], ["_more", "list", "المزيد"]];
+  // مساعد المحاضر (1.7): قائمة مختصرة؛ والممنوع عليه مرفوض أيضًا من قاعدة البيانات نفسها
+  const NAV_A = [{ g: "عملي" }, { v: "notes", t: "مهامي والملاحظات", ic: "check" }, { v: "people", t: "الطلبة", ic: "users" }, { v: "content", t: "الإعلانات والمواد", ic: "bell" }];
+  const BNAV_A = [["notes", "check", "مهامي"], ["people", "users", "الطلبة"], ["content", "bell", "الإعلانات"]];
+  const A_VIEWS = ["notes", "people", "content"];
+  const isA = () => !!(S.boot && S.boot.me && S.boot.me.staff === "assistant");
+  NAV.splice(NAV.findIndex((n) => n.v === "content") + 1, 0, { v: "notes", t: "الملاحظات والمهام", ic: "check" });
   const VIEWS = {};
   function buildShell() {
-    $("sideNav").innerHTML = NAV.map((n) => n.g ? `<div class="grp">${esc(n.g)}</div>` : `<a href="#${n.v}" data-v="${n.v}">${ic(n.ic)}<span>${esc(n.t)}</span></a>`).join("");
-    $("bNav").innerHTML = BNAV.map(([v, i, t]) => `<a href="${v === "_more" ? "#" : "#" + v}" data-v="${v}">${ic(i)}<span>${t}</span></a>`).join("");
-    $("bNav").querySelector('[data-v="_more"]').onclick = (e) => { e.preventDefault(); toggleSide(true); };
+    drawNav();
     $("menuBtn").onclick = () => toggleSide(true); $("sideScrim").onclick = () => toggleSide(false);
     $("sideNav").addEventListener("click", (e) => { if (e.target.closest("a")) toggleSide(false); });
     $("skinBtn").onclick = skinPicker;
@@ -59,8 +63,23 @@
     $("secPick").onchange = async (e) => { S.sec = e.target.value; try { localStorage.setItem("fgu_t_sec", S.sec); } catch (x) { } await loadSection(); route(); };
     window.addEventListener("hashchange", route);
   }
+  function drawNav() {
+    const N = isA() ? NAV_A : NAV, BN = isA() ? BNAV_A : BNAV;
+    $("sideNav").innerHTML = N.map((n) => n.g ? `<div class="grp">${esc(n.g)}</div>` : `<a href="#${n.v}" data-v="${n.v}">${ic(n.ic)}<span>${esc(n.t)}</span>${n.v === "notes" ? '<span class="badge hide" id="nBadge"></span>' : ""}</a>`).join("");
+    $("bNav").innerHTML = BN.map(([v, i, t]) => `<a href="${v === "_more" ? "#" : "#" + v}" data-v="${v}">${ic(i)}<span>${t}</span></a>`).join("");
+    const more = $("bNav").querySelector('[data-v="_more"]'); if (more) more.onclick = (e) => { e.preventDefault(); toggleSide(true); };
+    S.navFor = isA() ? "a" : "t";
+  }
+  // عدد ما ينتظر المحاضر (ملاحظات المساعد) أو المساعد (مهام مفتوحة)
+  function noteBadge() {
+    const b = $("nBadge"); if (!b) return;
+    const L = S.notes || [], n = isA() ? L.filter((x) => x.kind === "task" && x.status !== "done").length : L.filter((x) => x.approval === "pending").length;
+    b.textContent = n; b.classList.toggle("hide", !n);
+  }
   function toggleSide(on) { $("side").classList.toggle("on", on); $("sideScrim").classList.toggle("on", on); }
   function fillShell() {
+    if (S.navFor !== (isA() ? "a" : "t")) { drawNav(); const wm = document.querySelector(".side-brand .wm span"); if (wm) wm.textContent = isA() ? "لوحة مساعد المحاضر" : "لوحة المحاضر"; const br = document.querySelector(".side-brand"); if (br) br.setAttribute("href", isA() ? "#notes" : "#dash"); if (isA()) document.title = "لوحة مساعد المحاضر — منصة مقرر الإدارة المالية · جامعة فلوريدا العالمية"; }
+    noteBadge();
     $("meName").textContent = S.boot.me.full_name; $("meAv").textContent = firstName(S.boot.me.full_name).slice(0, 1);
     const secs = S.boot.sections.filter((s) => !s.archived);
     $("secPick").innerHTML = secs.map((s) => `<option value="${s.id}" ${s.id === S.sec ? "selected" : ""}>${esc(s.name)} — ${esc(term(s.term_id).name || "")}</option>`).join("");
@@ -69,8 +88,9 @@
     if (!S.ready) return;
     // تحديث بيانات الشعبة تلقائيًّا إذا مضى عليها أكثر من 5 ثوانٍ (محاولات الطلبة تصل أولًا بأول)
     if (S.sec && Date.now() - (S.at || 0) > 5000) { try { await loadSection(); } catch (e) { } }
-    let [v, arg] = (location.hash || "#dash").slice(1).split("/");
-    if (!VIEWS[v]) v = "dash";
+    let [v, arg] = (location.hash || (isA() ? "#notes" : "#dash")).slice(1).split("/");
+    if (!VIEWS[v]) v = isA() ? "notes" : "dash";
+    if (isA() && !A_VIEWS.includes(v)) v = "notes";
     const def = VIEWS[v];
     document.querySelectorAll(".side-nav a,.bnav a").forEach((a) => a.classList.toggle("on", a.dataset.v === (def.nav || v)));
     $("pgTitle").textContent = def.title; $("pgSub").textContent = course().title + (sec() ? " — " + sec().name + " · " + (term(sec().term_id).name || "") : "");
@@ -90,7 +110,8 @@
   }
   async function loadSection() {
     if (!S.sec) { S.roster = []; S.assess = []; S.book = null; return; }
-    [S.roster, S.assess, S.book] = await Promise.all([rpc("t_roster", { p_section: S.sec }), rpc("t_assessments", { p_section: S.sec }), rpc("t_gradebook", { p_section: S.sec })]);
+    if (isA()) { [S.roster, S.assess, S.notes] = await Promise.all([rpc("t_roster", { p_section: S.sec }), rpc("a_assessments", { p_section: S.sec }), rpc("n_list", { p_section: S.sec })]); S.book = null; }
+    else [S.roster, S.assess, S.book, S.notes] = await Promise.all([rpc("t_roster", { p_section: S.sec }), rpc("t_assessments", { p_section: S.sec }), rpc("t_gradebook", { p_section: S.sec }), rpc("n_list", { p_section: S.sec }).catch(() => [])]);
     S.at = Date.now();
   }
   async function reload() { Object.keys(RC).forEach((k) => delete RC[k]); await loadBoot(); await loadSection(); route(); }
@@ -113,6 +134,8 @@
     const quizzes = S.assess.filter((a) => a.kind === "quiz"), openQ = quizzes.filter((a) => a.published && (!a.open_at || new Date(a.open_at) <= new Date()) && (!a.close_at || new Date(a.close_at) > new Date()));
     const risks = st.filter((s) => s.total != null && s.wsofar && s.total / s.wsofar < 0.6).sort((a, b) => a.total / a.wsofar - b.total / b.wsofar);
     const alerts = [];
+    const pend = (S.notes || []).filter((x) => x.approval === "pending").length;
+    if (pend) alerts.push({ lvl: "warn", ic: "check", msg: `${pend} ملاحظة من المساعد بانتظار موافقتك`, sub: "لا يراها الطلبة حتى توافق عليها.", go: "#notes", act: "الملاحظات" });
     if (!st.length) alerts.push({ lvl: "warn", ic: "users", msg: "لا طلبة في الشعبة بعد", sub: "أضفهم لصقًا من Excel بالرقم الجامعي والاسم.", go: "#people", act: "أضف الطلبة" });
     if (never) alerts.push({ lvl: "tip", ic: "id", msg: `${never} طالبًا لم يدخلوا المنصة بعد`, sub: "يدخل كل طالب برقمه الجامعي، وكلمة مروره الأولى هي رقمه الجامعي نفسه.", go: "#people", act: "الطلبة" });
     if (!c.qcount) alerts.push({ lvl: "warn", ic: "layers", msg: "بنك الأسئلة فارغ", sub: "الاختبارات القصيرة الإلكترونية تحتاج أسئلة مربوطة بالأهداف.", go: "#bank", act: "بنك الأسئلة" });
@@ -159,6 +182,118 @@
     el.querySelectorAll("[data-sec]").forEach((b) => (b.onclick = async () => { S.sec = b.dataset.sec; try { localStorage.setItem("fgu_t_sec", S.sec); } catch (e) { } await loadSection(); route(); }));
   } };
 
+  // ===================== الملاحظات والمهام (1.7) =====================
+  // أربعة أنواع: مهام للمساعد · جدول الشرح · مطلوب من طالب · ملاحظات مثبّتة. ما يضيفه المساعد للطلبة ينتظر موافقة المحاضر.
+  const NK = { task: ["مهمة للمساعد", "check"], present: ["جدول الشرح", "cal"], student: ["مطلوب من طالب", "user"], pinned: ["ملاحظة مثبّتة", "flag"] };
+  const NST = { open: ["جديدة", "scheduled"], doing: ["قيد العمل", "warn"], done: ["تمّت", "open"] };
+  const NAP = { pending: ["بانتظار موافقة المحاضر", "warn"], rejected: ["مرفوضة", "ended"], approved: ["", ""] };
+  const dOnly = (d) => (d ? new Date(d + (String(d).length <= 10 ? "T00:00:00" : "")).toLocaleDateString("ar", { weekday: "long", day: "numeric", month: "long" }) : "");
+  VIEWS.notes = { get title() { return isA() ? "مهامي والملاحظات" : "الملاحظات والمهام"; }, secAware: true, async render(el) {
+    const AS = isA(), L = (S.notes = await rpc("n_list", { p_section: S.sec })); noteBadge();
+    S.ntab = S.ntab || (AS ? "task" : (L.some((x) => x.approval === "pending") ? "pending" : "task"));
+    const pend = L.filter((x) => x.approval === "pending"), pinned = L.filter((x) => x.kind === "pinned");
+    const tabs = [["task", "المهام"], ["present", "جدول الشرح"], ["student", "مطلوب من الطلبة"]].concat(AS ? [] : [["pinned", "المثبّتة"], ["pending", "بانتظار الموافقة"]]);
+    const cnt = (k) => (k === "pending" ? pend.length : L.filter((x) => x.kind === k && x.status !== "done").length);
+    let h = `<div class="vhead"><div><h2>${AS ? "مهامي والملاحظات" : "الملاحظات والمهام"} — ${esc(sec().name)}</h2><p>${AS ? "ما يطلبه منك المحاضر، وجدول الشرح، والمطلوب من الطلبة. ما تضيفه للطلبة لا يرونه حتى يوافق المحاضر." : "مهام للمساعد، وجدول الشرح، والمطلوب من الطلبة. ما يضيفه المساعد للطلبة لا يظهر لهم حتى توافق."}</p></div>
+      <div class="toolbar"><button class="btn primary" id="nAdd">＋ ${AS ? "إضافة للطلبة" : "جديد"}</button></div></div>`;
+    if (pinned.length) h += `<div class="card pad" style="margin-bottom:12px;border-color:var(--gold)"><b>${ic("flag", "sm")} ملاحظات مثبّتة</b><div class="list" style="margin-top:6px">${pinned.map((x) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${esc(x.title)}</b>${x.body ? `<div class="tiny" style="white-space:pre-wrap">${esc(x.body)}</div>` : ""}</div>${AS ? "" : `<div class="row" style="gap:6px"><button class="btn sm outline" data-ne="${x.id}">تعديل</button><button class="btn sm ghost" data-nd="${x.id}">حذف</button></div>`}</div>`).join("")}</div></div>`;
+    h += `<div class="seg" id="nTabs" style="margin-bottom:12px">${tabs.map(([k, t]) => `<button data-t="${k}" aria-pressed="${S.ntab === k}">${t}${cnt(k) ? ` <span class="pill${k === "pending" ? " warn" : ""}">${cnt(k)}</span>` : ""}</button>`).join("")}</div><div id="nList"></div>`;
+    el.innerHTML = h;
+    const card = (x) => {
+      const canEdit = !AS || (!x.by_teacher && x.kind !== "task" && x.kind !== "pinned");
+      const ap = NAP[x.approval] || ["", ""], st = NST[x.status] || NST.open;
+      const when = x.kind === "present" ? (x.lecture_on ? "المحاضرة: " + dOnly(x.lecture_on) : "") : x.due_at ? "الموعد: " + fmtDT(x.due_at, true) : "";
+      const ppl = (x.people || []).map((p) => `<span class="chip" style="cursor:default">${esc(p.full_name)}</span>`).join("");
+      const hasSt = x.kind === "task" || x.kind === "student";
+      return `<div class="card pad" style="margin-bottom:10px${x.status === "done" ? ";opacity:.7" : ""}"><div class="row sp" style="align-items:flex-start;gap:10px;flex-wrap:wrap">
+        <div class="grow" style="min-width:220px"><div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px"><span class="pill">${ic(NK[x.kind][1], "sm")} ${NK[x.kind][0]}</span>${hasSt ? `<span class="pill ${st[1]}">${st[0]}</span>` : ""}${ap[0] ? `<span class="pill ${ap[1]}">${ap[0]}</span>` : ""}</div>
+          <b style="font-size:15.5px">${esc(x.title)}</b>${x.body ? `<div class="tiny" style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</div>` : ""}
+          ${when ? `<div class="tiny" style="margin-top:4px">${ic("clock", "sm")} ${esc(when)}</div>` : ""}${ppl ? `<div class="chips" style="margin-top:6px">${ppl}</div>` : ""}
+          ${x.reply ? `<div class="tiny" style="margin-top:6px;padding:6px 10px;background:var(--surface-2);border-radius:8px"><b>ردّ المساعد:</b> ${esc(x.reply)}</div>` : ""}
+          ${x.approval === "rejected" && x.decision_note ? `<div class="tiny" style="margin-top:6px;color:var(--danger)">سبب الرفض: ${esc(x.decision_note)}</div>` : ""}
+          <div class="tiny" style="margin-top:6px;color:var(--ink-3)">${esc(x.by_name || "")} · ${esc(fmtDT(x.updated_at || x.created_at, false))}</div></div>
+        <div class="row wrap" style="gap:6px;justify-content:flex-end">
+          ${!AS && x.approval === "pending" ? `<button class="btn sm primary" data-ok="${x.id}">${ic("check", "sm")}موافقة</button><button class="btn sm outline" data-no="${x.id}">رفض</button>` : ""}
+          ${hasSt && x.status !== "done" ? `<button class="btn sm outline" data-st="${x.id}">${x.kind === "task" ? "تحديث الحالة" : "أُنجز"}</button>` : ""}${hasSt && x.status === "done" ? `<button class="btn sm ghost" data-re="${x.id}">إعادة فتح</button>` : ""}
+          ${canEdit ? `<button class="btn sm ghost" data-ne="${x.id}">تعديل</button><button class="btn sm ghost" data-nd="${x.id}">حذف</button>` : ""}</div></div></div>`;
+    };
+    const draw = () => {
+      const k = S.ntab, rows = k === "pending" ? pend : L.filter((x) => x.kind === k);
+      const empty = { task: AS ? "لا مهام لك الآن." : "لا مهام للمساعد. أضف مهمة بموعد، ويعلّمها هو «قيد العمل» ثم «تمّت».", present: "لا أحد في جدول الشرح بعد.", student: "لا مطلوب من أي طالب الآن.", pinned: "لا ملاحظات مثبّتة.", pending: "لا شيء ينتظر موافقتك." }[k];
+      el.querySelector("#nList").innerHTML = rows.length ? rows.map(card).join("") : `<div class="card pad tiny">${empty}</div>`;
+      el.querySelectorAll("#nTabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === k));
+    };
+    draw();
+    el.querySelector("#nTabs").onclick = (e) => { const b = e.target.closest("button"); if (b) { S.ntab = b.dataset.t; draw(); } };
+    const reload2 = async () => { S.notes = await rpc("n_list", { p_section: S.sec }); route(); };
+    el.querySelector("#nAdd").onclick = () => noteForm(null);
+    el.onclick = null;
+    el.querySelector("#nList").onclick = async (e) => {
+      const b = e.target.closest("button"); if (!b) return; const x = L.find((y) => y.id === Object.values(b.dataset)[0]); if (!x) return;
+      try {
+        if (b.dataset.ok) { await rpc("n_decide", { p_id: x.id, p_ok: true }); toast("وافقت؛ يراها الطلبة المعنيّون الآن"); await reload2(); }
+        else if (b.dataset.no) { const s = openSheet(`<h3>رفض الملاحظة</h3><p class="tiny">«${esc(x.title)}»</p><label class="field"><span>السبب (يراه المساعد)</span><input class="input" id="rN"></label><button class="btn primary block" id="rGo">رفض</button>`);
+          s.querySelector("#rGo").onclick = async () => { try { await rpc("n_decide", { p_id: x.id, p_ok: false, p_note: s.querySelector("#rN").value }); closeSheet(); await reload2(); } catch (z) { toast(z.message, true); } }; }
+        else if (b.dataset.st) {
+          if (x.kind === "student") { await rpc("n_set", { p_id: x.id, p_status: "done" }); await reload2(); return; }
+          const s = openSheet(`<h3>${esc(x.title)}</h3><div class="seg" id="sS" style="margin:8px 0">${Object.entries(NST).map(([k, v]) => `<button data-s="${k}" aria-pressed="${x.status === k}">${v[0]}</button>`).join("")}</div>
+            <label class="field"><span>ردّك (اختياري)</span><textarea class="input" id="sR" rows="3">${esc(x.reply || "")}</textarea></label><button class="btn primary block" id="sGo">حفظ</button>`);
+          let v = x.status; s.querySelector("#sS").onclick = (ev) => { const q = ev.target.closest("button"); if (!q) return; v = q.dataset.s; s.querySelectorAll("#sS button").forEach((z) => z.setAttribute("aria-pressed", z === q)); };
+          s.querySelector("#sGo").onclick = async () => { try { await rpc("n_set", { p_id: x.id, p_status: v, p_reply: s.querySelector("#sR").value }); closeSheet(); await reload2(); } catch (z) { toast(z.message, true); } };
+        }
+        else if (b.dataset.re) { await rpc("n_set", { p_id: x.id, p_status: "open" }); await reload2(); }
+        else if (b.dataset.ne) noteForm(x);
+        else if (b.dataset.nd) { if (!(await confirmSheet("حذف", `ستُحذف «${esc(x.title)}».`, "حذف", true))) return; await rpc("n_del", { p_id: x.id }); await reload2(); }
+      } catch (z) { toast(z.message, true); }
+    };
+    el.querySelectorAll(".card [data-ne],.card [data-nd]").forEach((b) => { if (!el.querySelector("#nList").contains(b)) b.onclick = async () => { const x = L.find((y) => y.id === (b.dataset.ne || b.dataset.nd)); if (b.dataset.ne) return noteForm(x); if (!(await confirmSheet("حذف", `ستُحذف «${esc(x.title)}».`, "حذف", true))) return; try { await rpc("n_del", { p_id: x.id }); await reload2(); } catch (z) { toast(z.message, true); } }; });
+    function noteForm(x) {
+      const kinds = AS ? ["present", "student"] : ["task", "present", "student", "pinned"];
+      let k = x ? x.kind : (kinds.includes(S.ntab) ? S.ntab : kinds[0]); const pick = new Set(x ? x.students || [] : []);
+      const act = S.roster.filter((r) => r.status === "active");
+      const s = openSheet(`<h3>${x ? "تعديل" : "إضافة"}</h3>
+        <div class="seg" id="fK" style="margin:6px 0 10px">${kinds.map((q) => `<button data-k="${q}" aria-pressed="${q === k}">${NK[q][0]}</button>`).join("")}</div>
+        <label class="field"><span id="fTl">العنوان</span><input class="input" id="fT" value="${esc(x ? x.title : "")}"></label>
+        <label class="field"><span>التفاصيل (اختياري)</span><textarea class="input" id="fB" rows="3">${esc(x ? x.body || "" : "")}</textarea></label>
+        <label class="field" id="fDw"><span>الموعد (اختياري)</span><input class="input" id="fD" type="datetime-local" value="${x && x.due_at ? toLocalInput(x.due_at) : ""}"></label>
+        <label class="field" id="fLw"><span>تاريخ المحاضرة</span><input class="input" id="fL" type="date" value="${x && x.lecture_on ? x.lecture_on : ""}"></label>
+        <div id="fPw"><div class="row sp" style="margin:6px 0"><b class="tiny">الطلبة المعنيّون <span id="fPn"></span></b><input class="input" id="fPq" placeholder="ابحث بالاسم أو الرقم" style="width:auto;max-width:220px"></div>
+          <div class="tw" style="max-height:34vh"><table class="t"><tbody id="fPl"></tbody></table></div></div>
+        ${AS ? '<p class="tiny" style="margin-top:8px">لن يراها الطالب حتى يوافق المحاضر.</p>' : ""}
+        <button class="btn primary block" id="fGo" style="margin-top:12px">حفظ</button>`, true);
+      const fold = (t) => String(t || "").replace(/[إأآٱ]/g, "ا").replace(/ة/g, "ه").replace(/[ىی]/g, "ي").toLowerCase();
+      const drawP = () => { const q = fold(s.querySelector("#fPq").value);
+        s.querySelector("#fPl").innerHTML = act.filter((r) => !q || fold(r.full_name).includes(q) || r.username.includes(q)).map((r) => `<tr><td style="width:34px"><input type="checkbox" data-e="${r.enrollment_id}" ${pick.has(r.enrollment_id) ? "checked" : ""}></td><td>${esc(r.full_name)}</td><td class="mono tiny">${esc(r.username)}</td></tr>`).join("");
+        s.querySelector("#fPn").textContent = pick.size ? "(" + pick.size + ")" : ""; };
+      const vis = () => { s.querySelector("#fDw").classList.toggle("hide", !(k === "task" || k === "student")); s.querySelector("#fLw").classList.toggle("hide", k !== "present");
+        s.querySelector("#fPw").classList.toggle("hide", !(k === "present" || k === "student")); s.querySelector("#fTl").textContent = k === "present" ? "الموضوع الذي يشرحه" : k === "student" ? "المطلوب من الطالب" : "العنوان"; };
+      s.querySelector("#fK").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; k = b.dataset.k; s.querySelectorAll("#fK button").forEach((z) => z.setAttribute("aria-pressed", z === b)); vis(); };
+      s.querySelector("#fPq").oninput = drawP; s.querySelector("#fPl").onchange = (e) => { const c = e.target.closest("input[data-e]"); if (!c) return; c.checked ? pick.add(c.dataset.e) : pick.delete(c.dataset.e); s.querySelector("#fPn").textContent = pick.size ? "(" + pick.size + ")" : ""; };
+      drawP(); vis();
+      s.querySelector("#fGo").onclick = async (e) => {
+        const d = s.querySelector("#fD").value;
+        spin(e.target, true);
+        try { await rpc("n_save", { p: { id: x ? x.id : null, section_id: S.sec, kind: k, title: s.querySelector("#fT").value, body: s.querySelector("#fB").value,
+            due_at: d ? fromLocalInput(d) : null, lecture_on: s.querySelector("#fL").value || null, students: [...pick] } });
+          closeSheet(); toast(AS && (k === "present" || k === "student") ? "حُفظت؛ بانتظار موافقة المحاضر" : "حُفظت"); S.ntab = k; await reload2(); }
+        catch (z) { toast(z.message, true); spin(e.target, false); }
+      };
+    }
+  } };
+
+  // ===================== مساعد المحاضر في الإعدادات (1.7) =====================
+  async function staffBox(box) {
+    let L; try { L = await rpc("t_staff"); } catch (e) { box.textContent = e.message; return; }
+    const act = S.roster.filter((r) => r.status === "active" && !L.some((x) => x.id === r.student_id));
+    box.innerHTML = `<p class="tiny" style="margin-bottom:10px">المساعد طالب في الشعبة تعطيه صلاحية: يدخل بحسابه نفسه من صفحة المحاضر (أو زر «لوحة المساعد» في صفحته). يدعم دخول الطلبة، ويتابع من لم يحلّ أو لم يسلّم، وينشر الإعلانات والمواد، ويضيف الطلبة ويصحّح أسماءهم، ويضيف للطلبة ملاحظات بعد موافقتك. لا يرى العلامات ولا بنك الأسئلة، ولا يرصد ولا يحذف تقويمًا ولا يسحب طالبًا.</p>
+      <div class="list">${L.length ? L.map((x) => `<div class="li"><div><b>${esc(x.full_name)}</b> <span class="mono tiny">${esc(x.username)}</span><div class="tiny">${x.last_login ? "آخر دخول: " + esc(fmtDT(x.last_login, false)) : "لم يدخل بعد"}${x.must_change ? " · ينتظر تغيير كلمة المرور" : ""}</div></div><button class="btn sm ghost" data-off="${x.id}">إلغاء الصلاحية</button></div>`).join("") : '<div class="tiny">لا مساعد بعد.</div>'}</div>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><select class="input" id="stP" style="width:auto;max-width:100%"><option value="">اختر طالبًا من الشعبة…</option>${act.map((r) => `<option value="${r.student_id}">${esc(r.full_name)} — ${esc(r.username)}</option>`).join("")}</select><button class="btn outline" id="stAdd">منح صلاحية مساعد</button><button class="btn ghost" id="stLog">${ic("list", "sm")}سجل المساعد</button></div>`;
+    box.querySelectorAll("[data-off]").forEach((b) => (b.onclick = async () => { if (!(await confirmSheet("إلغاء الصلاحية", "يبقى حسابه طالبًا عاديًّا، وتتوقف لوحة المساعد عنده فورًا.", "إلغاء الصلاحية", true))) return; try { await rpc("t_staff_set", { p_user: b.dataset.off, p_on: false }); staffBox(box); } catch (e) { toast(e.message, true); } }));
+    box.querySelector("#stAdd").onclick = async () => { const v = box.querySelector("#stP").value; if (!v) return toast("اختر الطالب", true); try { await rpc("t_staff_set", { p_user: v, p_on: true }); toast("مُنحت الصلاحية"); staffBox(box); } catch (e) { toast(e.message, true); } };
+    box.querySelector("#stLog").onclick = async () => { let G; try { G = await rpc("t_staff_log", { p_limit: 500 }); } catch (e) { return toast(e.message, true); }
+      openSheet(`<h3>سجل المساعد</h3><p class="tiny">كل ما عمله المساعد على المنصة، الأحدث أولًا.</p><div class="tw" style="max-height:62vh"><table class="t"><thead><tr><th>الوقت</th><th>من</th><th>العملية</th><th>التفاصيل</th></tr></thead><tbody>${G.map((x) => `<tr><td class="tiny" style="white-space:nowrap">${esc(fmtDT(x.at, false))}</td><td class="tiny">${esc(x.by || "")}</td><td><b>${esc(x.action)}</b></td><td class="tiny" style="white-space:pre-wrap;word-break:break-word">${esc(x.detail || "")}</td></tr>`).join("") || '<tr><td colspan="4" class="tiny">لا شيء بعد.</td></tr>'}</tbody></table></div>`, true); };
+  }
+
   // ===================== الطلبة =====================
   VIEWS.people = { title: "الطلبة", secAware: true, render(el) {
     const R = S.roster, s0 = sec(), act = R.filter((r) => r.status === "active"), wd = R.filter((r) => r.status !== "active");
@@ -179,12 +314,9 @@
     const KIND = { quiz: "اختبار إلكتروني", exam: "اختبار", assignment: "واجب", manual: "رصد يدوي" };
     const col = new Intl.Collator("ar");
     async function loadDone() {
-      const aid = PF.aid, a = A.find((x) => x.id === aid); if (!a) { PF.did = null; return; }
-      let set;
-      if (a.kind === "quiz" || a.kind === "exam") { const d = await rpc("t_attempts", { p_assessment: aid }); set = new Set((d.students || []).filter((x) => (x.attempts || []).some((t) => t.submitted_at)).map((x) => x.enrollment_id)); }
-      else if (a.kind === "assignment") { const d = await rpc("t_assign_report", { p_section: S.sec }); const z = (d || []).find((x) => x.id === aid); set = new Set(((z && z.subs) || []).filter((x) => x.submitted_at || x.excused).map((x) => x.enrollment_id)); }
-      else { const d = await rpc("t_scores", { p_assessment: aid }); set = new Set(Object.keys(d || {}).map((k) => k.split(":")[0])); }
-      if (PF.aid === aid) PF.did = { aid, set };
+      const aid = PF.aid; if (!A.find((x) => x.id === aid)) { PF.did = null; return; }
+      const ids = await rpc("a_done", { p_assessment: aid });
+      if (PF.aid === aid) PF.did = { aid, set: new Set(ids || []) };
     }
     function list() {
       const q = fold(PF.q), qd = q.replace(/^fgu[-_\s]?/, "");
@@ -212,6 +344,7 @@
       });
       return L;
     }
+    const AS = isA(); if (AS) { PF.band = ""; if (PF.sort === "total") PF.sort = "name"; }   // المساعد لا يرى العلامات
     const filtered = () => !!(PF.q || PF.login || PF.sex || PF.aid || PF.band);
     const th = (k, t, cls) => `<th class="srt${PF.sort === k ? " on" : ""}${cls ? " " + cls : ""}" data-sort="${k}" title="رتّب حسب ${t}">${t}<span class="ar">${PF.sort === k ? (PF.dir > 0 ? "▲" : "▼") : "▲▼"}</span></th>`;
     let h = `<div class="vhead"><div><h2>${esc(s0.name)} — ${esc(term(s0.term_id).name || "")}</h2><p>${act.length} طالبًا · يدخل الطالب برقمه الجامعي، وكلمة المرور الأولى هي رقمه الجامعي، ويُجبَر على تغييرها في أول دخول</p></div>
@@ -220,11 +353,11 @@
         <input class="input" id="pfQ" type="search" placeholder="ابحث بالاسم أو الرقم الجامعي" value="${esc(PF.q)}">
         <select class="input" id="pfL" title="الدخول إلى المنصة">${opt(PF.login, [["", "الدخول: الكل"], ["in", "دخلوا المنصة"], ["never", "لم يدخلوا بعد"], ["pw", "ينتظرون تغيير كلمة المرور"]])}</select>
         <select class="input" id="pfS" title="حسب الخانة السابعة من الرقم الجامعي: 1 ذكر، 2 أنثى">${opt(PF.sex, [["", "ذكور وإناث"], ["m", "ذكور"], ["f", "إناث"]])}</select>
-        <select class="input" id="pfB" title="المجموع الحالي نسبةً إلى الأوزان المحتسبة حتى الآن">${opt(PF.band, [["", "المجموع: الكل"], ["0-50", "أقل من 50٪"], ["50-70", "50٪ إلى أقل من 70٪"], ["70-85", "70٪ إلى أقل من 85٪"], ["85-1000", "85٪ فأعلى"], ["none", "بلا علامة بعد"]])}</select>
+        <select class="input${AS ? " hide" : ""}" id="pfB" title="المجموع الحالي نسبةً إلى الأوزان المحتسبة حتى الآن">${opt(PF.band, [["", "المجموع: الكل"], ["0-50", "أقل من 50٪"], ["50-70", "50٪ إلى أقل من 70٪"], ["70-85", "70٪ إلى أقل من 85٪"], ["85-1000", "85٪ فأعلى"], ["none", "بلا علامة بعد"]])}</select>
         <select class="input" id="pfA" title="اختر تقويمًا لترى من حلّه أو لم يحلّه">${opt(PF.aid, [["", "التقويم: الكل"]].concat(A.map((a) => [a.id, a.title + " — " + (KIND[a.kind] || a.kind)])))}</select>
         <select class="input${PF.aid ? "" : " hide"}" id="pfD">${opt(PF.done, [["no", "لم يحلّه / لم يسلّمه"], ["yes", "حلّه / سلّمه"]])}</select>
-      </div><div class="pf-cnt"><span class="tiny" id="pfN"></span><button class="btn sm ghost${filtered() ? "" : " hide"}" id="pfX">مسح البحث والفلاتر</button></div></div>`;
-    h += act.length ? `<div class="tw"><table class="t"><thead><tr><th class="num">م</th>${th("id", "الرقم الجامعي")}${th("name", "اسم الطالب")}${th("login", "آخر دخول")}${th("total", "المجموع", "num")}<th class="num">الحالة</th><th></th></tr></thead><tbody id="pfBody"></tbody></table></div>`
+      </div><div class="pf-cnt"><span class="tiny" id="pfN"></span><button class="btn sm ghost${filtered() ? "" : " hide"}" id="pfX">مسح البحث والفلاتر</button><button class="btn sm outline" id="pfCopy" title="ينسخ أسماء الطلبة الظاهرين مرقّمة لتلصقها في واتساب">${ic("copy", "sm")}نسخ القائمة</button></div></div>`;
+    h += act.length ? `<div class="tw"><table class="t"><thead><tr><th class="num">م</th>${th("id", "الرقم الجامعي")}${th("name", "اسم الطالب")}${th("login", "آخر دخول")}${AS ? "" : th("total", "المجموع", "num")}<th class="num">الحالة</th><th></th></tr></thead><tbody id="pfBody"></tbody></table></div>`
       : emptyBox("users", "لا طلبة في هذه الشعبة بعد", "الصق قائمتهم من Excel: الرقم الجامعي ثم الاسم.", '<button class="btn primary" id="pAdd2" style="margin-top:12px">إضافة طلبة</button>');
     if (wd.length) h += `<details class="card pad" style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">المنسحبون (${wd.length})</summary>` + wd.map((r) => `<div class="row sp" style="padding:7px 0;border-bottom:1px solid var(--line)"><span>${esc(r.full_name)} · <span class="mono">${esc(r.username)}</span></span><button class="btn sm outline" data-back="${r.enrollment_id}">إعادة تسجيل</button></div>`).join("") + "</details>";
     el.innerHTML = '<div id="pfRoot">' + h + "</div>";
@@ -237,10 +370,10 @@
       body.innerHTML = shown.length ? shown.map((r, i) => { const b = BK[r.enrollment_id], p = pct(r);
         return `<tr><td class="num">${i + 1}</td><td class="mono" dir="ltr" style="text-align:right">${esc(r.username)}</td><td><a href="#objs/${r.enrollment_id}" style="color:inherit"><b>${esc(r.full_name)}</b></a></td>
         <td class="tiny">${r.last_login ? esc(fmtDT(r.last_login, false)) : '<span class="pill scheduled">لم يدخل بعد</span>'}${r.must_change && r.last_login ? ' <span class="pill">ينتظر تغيير كلمة المرور</span>' : ""}</td>
-        <td class="num">${p == null ? '<span class="tiny">—</span>' : `<b>${nf(b.total, 2)}</b><span class="tiny"> / ${nf(b.wsofar, 0)}</span> <span class="pill">${pc(p)}</span>`}</td>
+        ${AS ? "" : `<td class="num">${p == null ? '<span class="tiny">—</span>' : `<b>${nf(b.total, 2)}</b><span class="tiny"> / ${nf(b.wsofar, 0)}</span> <span class="pill">${pc(p)}</span>`}</td>`}
         <td class="num">${r.active ? '<span class="pill open">فعّال</span>' : '<span class="pill ended">موقوف</span>'}</td>
-        <td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm outline" data-reset="${r.student_id}">${ic("key", "sm")}إعادة كلمة المرور</button><button class="btn sm ghost" data-edit="${r.student_id}">تعديل</button><button class="btn sm ghost" data-wd="${r.enrollment_id}">انسحاب</button></div></td></tr>`; }).join("")
-        : `<tr><td colspan="7" class="tiny" style="text-align:center;padding:18px">لا يوجد طالب يطابق البحث والفلاتر</td></tr>`;
+        <td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm outline" data-reset="${r.student_id}">${ic("key", "sm")}إعادة كلمة المرور</button><button class="btn sm ghost" data-edit="${r.student_id}">تعديل</button>${AS ? "" : `<button class="btn sm ghost" data-wd="${r.enrollment_id}">انسحاب</button>`}</div></td></tr>`; }).join("")
+        : `<tr><td colspan="${AS ? 6 : 7}" class="tiny" style="text-align:center;padding:18px">لا يوجد طالب يطابق البحث والفلاتر</td></tr>`;
       el.querySelector("#pfN").textContent = (wait ? "جارٍ جلب حالة التقويم… " : "") + (filtered() ? `يظهر ${shown.length} من ${act.length} طالبًا` : `${act.length} طالبًا`);
       el.querySelector("#pfX").classList.toggle("hide", !filtered());
       el.querySelector("#pfD").classList.toggle("hide", !PF.aid);
@@ -258,6 +391,9 @@
       on("#pfB", "onchange", (e) => { PF.band = e.target.value; draw(); });
       on("#pfD", "onchange", (e) => { PF.done = e.target.value; draw(); });
       on("#pfA", "onchange", async (e) => { PF.aid = e.target.value; PF.did = null; draw(); if (PF.aid) { try { await loadDone(); } catch (x) { toast(x.message, true); } draw(); } });
+      on("#pfCopy", "onclick", () => { const a = PF.aid && A.find((x) => x.id === PF.aid);
+        const head = a ? `«${a.title}» — ${PF.done === "no" ? "لم يحلّه / لم يسلّمه بعد" : "حلّه / سلّمه"}` : (filtered() ? "قائمة الطلبة (مفلترة)" : "قائمة الطلبة");
+        copy(head + " (" + shown.length + "):\n" + shown.map((r, i) => (i + 1) + ". " + r.full_name + " — " + r.username).join("\n")); });
       on("#pfX", "onclick", () => { Object.assign(PF, { q: "", login: "", sex: "", aid: "", done: "no", band: "", did: null }); ["#pfQ", "#pfL", "#pfS", "#pfB", "#pfA"].forEach((s) => (el.querySelector(s).value = "")); el.querySelector("#pfD").value = "no"; draw(); });
       el.querySelectorAll("th.srt").forEach((t) => (t.onclick = () => { if (PF.sort === t.dataset.sort) PF.dir = -PF.dir; else { PF.sort = t.dataset.sort; PF.dir = 1; } draw(); }));
       draw();
@@ -276,7 +412,7 @@
         const s = openSheet(`<h3>تعديل بيانات الطالب</h3><div class="fields"><label class="field"><span>الاسم الكامل</span><input class="input" id="eN" value="${esc(r.full_name)}"></label>
           <label class="field"><span>الرقم الجامعي (اسم الدخول)</span><input class="input mono" id="eU" dir="ltr" value="${esc(r.username)}"></label>
           <label class="field"><span>البريد الإلكتروني (اختياري)</span><input class="input" id="eE" dir="ltr" value="${esc(r.email || "")}"></label></div>
-          <label class="check"><input type="checkbox" id="eA" ${r.active ? "checked" : ""}> الحساب فعّال (إيقافه يمنع دخوله إلى المنصة)</label>
+          <label class="check${isA() ? " hide" : ""}"><input type="checkbox" id="eA" ${r.active ? "checked" : ""}> الحساب فعّال (إيقافه يمنع دخوله إلى المنصة)</label>
           <p class="tiny">صحّح الرقم الجامعي هنا إن كان خطأ؛ يدخل الطالب بعدها بالرقم الجديد وبكلمة مروره نفسها.</p><button class="btn primary block" id="eS" style="margin-top:12px">حفظ</button>`);
         s.querySelector("#eS").onclick = async (e) => { spin(e.target, true); try { await rpc("t_update_student", { p_student: r.student_id, p: { full_name: s.querySelector("#eN").value, username: s.querySelector("#eU").value, email: s.querySelector("#eE").value, active: s.querySelector("#eA").checked } }); closeSheet(); toast("حُفظ"); await loadSection(); route(); } catch (x) { toast(x.message, true); spin(e.target, false); } };
       } else {
@@ -614,10 +750,12 @@
       <p class="tiny" style="margin-bottom:10px">ملفات الطلبة محفوظة داخل قاعدة البيانات (الخطة المجانية في Supabase: 500 ميغابايت لقاعدة البيانات كلها). في نهاية الفصل: نزّل ملفات الشعبة كاملة، ثم فرّغها لتوفير المساحة؛ تبقى العلامات والروبرك والتعليقات وسجل التسليم كما هي.</p>
       <div class="row wrap" style="gap:8px"><button class="btn outline" id="arZip">${ic("download", "sm")}تنزيل ملفات الشعبة الحالية (ZIP)</button><button class="btn ghost" id="arPurge">تفريغ ملفات الشعبة الحالية</button></div></div>`;
     h += `<div class="card pad"><h3 style="font-size:16px;margin-bottom:10px">${ic("target", "sm")} قوالب الروبرك وبنك التعليقات</h3><div id="tplBox" class="tiny">جارٍ التحميل…</div></div>`;
+    h += `<div class="card pad"><h3 style="font-size:16px;margin-bottom:10px">${ic("users", "sm")} مساعد المحاضر</h3><div id="staffBox" class="tiny">جارٍ التحميل…</div></div>`;
     h += `<div class="card pad"><h3 style="font-size:16px;margin-bottom:10px">${ic("user", "sm")} حسابي</h3><label class="field"><span>الاسم</span><input class="input" id="pN" value="${esc(B.me.full_name)}"></label>
       <label class="field"><span>البريد الإلكتروني</span><input class="input" id="pE" dir="ltr" value="${esc(B.me.email || "")}"></label><p class="tiny">اسم الدخول: <b class="mono">${esc(B.me.username)}</b></p>
       <div class="row" style="gap:8px;margin-top:10px"><button class="btn primary" id="pS">حفظ</button><button class="btn outline" id="pW">${ic("lock", "sm")}تغيير كلمة المرور</button></div></div>`;
     el.innerHTML = h + "</div>";
+    staffBox(el.querySelector("#staffBox"));
     const secForm = (s) => { const b = openSheet(`<h3>${s ? "تعديل شعبة" : "شعبة جديدة"}</h3><label class="field"><span>اسم الشعبة</span><input class="input" id="sN" value="${esc(s ? s.name : "")}" placeholder="مثال: الشعبة 2"></label>
       <label class="field"><span>الموعد (اختياري)</span><input class="input" id="sD" value="${esc(s ? s.schedule || "" : "")}" placeholder="مثال: الأحد 6–8 مساءً"></label>
       ${s ? "" : `<label class="field"><span>الفصل الدراسي</span><select class="input" id="sT">${opt((B.terms.find((t) => t.is_current) || {}).id, B.terms.map((t) => [t.id, t.name]))}</select></label>`}<button class="btn primary block" id="sGo">حفظ</button>`);
@@ -1725,6 +1863,6 @@
 
   // ===================== البداية =====================
   const s0 = session();
-  if (s0 && s0.token && s0.role === "teacher") { if (s0.must_change) showLogin(true); else start(); }
+  if (s0 && s0.token && (s0.role === "teacher" || s0.assistant)) { if (s0.must_change) showLogin(true); else start(); }
   else showLogin(false);
 })();
