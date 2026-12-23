@@ -6,7 +6,7 @@
   const { T, pick, comp, name } = I18N;
   const en = () => I18N.lang === "en";
   const L = ["a", "b", "c", "d", "e", "f"];
-  initSkin("student", "navy");
+  initSkin("student", "fgu");
   const D = { home: null, en: null };
   const X = { a: null, i: 0, ans: [], flags: {}, ar: {}, wr: {}, timer: null, saveT: null, dirty: false, end: null, submitting: false, suspend: 0, vio: 0 };
   let tempPw = null, lastResult = null;
@@ -156,7 +156,7 @@
         return `<div class="ann-i"><span class="pill ${n.kind === "present" ? "open" : "warn"}">${n.kind === "present" ? T("جدول الشرح", "Presentation") : T("مطلوب", "To do")}</span> <span class="tiny">${esc(lead)}</span><b>${esc(n.title)}</b>${n.body ? `<div class="tiny" style="white-space:pre-wrap">${esc(n.body)}</div>` : ""}</div>`; }).join("")}</div>`;
     const anns = D.en.announcements || [];
     if (anns.length) out += `<div class="card pad ann" style="margin-bottom:14px"><div class="row sp"><b>${ic("bell", "sm")} ${T("إعلانات المحاضر", "Announcements")}</b>${anns.length > 2 ? `<button class="btn sm ghost" data-go="news">${T("كل الإعلانات", "All announcements")} (${anns.length})</button>` : ""}</div>
-      ${anns.slice(0, 2).map((a) => `<div class="ann-i">${a.pinned ? `<span class="pill warn">${T("مثبّت", "Pinned")}</span> ` : ""}<b>${esc(a.title)}</b> <span class="tiny">${esc(ago(a.created_at))}</span>${a.body ? `<div class="tiny" style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>` : ""}</div>`).join("")}</div>`;
+      ${anns.slice(0, 2).map((a) => `<div class="ann-i">${a.pinned ? `<span class="pill warn">${T("مثبّت", "Pinned")}</span> ` : ""}<b>${esc(a.title)}</b> <span class="tiny">${esc(ago(a.created_at))}</span>${a.body ? `<div class="tiny" style="margin-top:4px">${U.lines(a.body)}</div>` : ""}</div>`).join("")}</div>`;
     const myAtt = me().att, ST = D.en.settings || {};
     if (myAtt && myAtt.abs_pct != null && +myAtt.abs_pct >= +ST.att_warn1) out += `<div class="card pad" style="margin-bottom:14px;border-color:var(--danger)">${ic("alert", "sm")} <b>${attLevel(+myAtt.abs_pct)}</b> — ${T("نسبة غيابك " + nf(+myAtt.abs_pct, 1) + "٪.", "Your absence rate is " + nf(+myAtt.abs_pct, 1) + "%.")} <button class="btn sm ghost" data-go="attendance">${T("التفاصيل", "Details")}</button></div>`;
     if (D.home.enrollments.length > 1) out += `<div class="card pad row wrap" style="margin-bottom:14px;gap:8px"><span class="tiny">${T("مقرراتي:", "My courses:")}</span>${D.home.enrollments.map((x) => `<button class="btn sm ${x.enrollment_id === D.en.enrollment_id ? "primary" : "outline"}" data-en="${x.enrollment_id}">${esc(pick(x.course, "title"))} · ${esc(name(x.term))}</button>`).join("")}</div>`;
@@ -182,6 +182,7 @@
       <button class="btn sm primary" data-go="objectives" style="margin-top:8px">${T("خريطة أهدافي كاملة", "My full objectives map")}</button></div></div>`;
     const tiles = [
       ["quizzes", "file", T("الاختبارات", "Quizzes & exams"), openQ().length ? T("اختبار مفتوح الآن — ادخل وابدأ", "A quiz is open now — go in and start") : T("الاختبارات المفتوحة والسابقة ومحاولاتك", "Open and past quizzes and your attempts"), openQ().length || null, !!openQ().length],
+      ["@practice/index.html", "layers", T("الاختبارات التدريبية", "Practice tests"), T("تدرّب على كل فصل بثلاثة نماذج، مع الشرح بعد كل سؤال", "Practise each chapter in three forms, with an explanation after every question"), null],
       ["assignments", "inbox", T("الواجبات", "Assignments"), asgTodo().length ? T(asgTodo().length + " واجب بانتظار تسليمك", asgTodo().length + " assignment(s) waiting for you") : asgs().length ? T("واجباتك وتسليماتك وملاحظات المحاضر", "Your assignments, submissions and feedback") : T("لا واجبات منشورة بعد", "No published assignments yet"), asgTodo().length || null, !!asgTodo().length],
       ["marks", "award", T("علاماتي", "My marks"), s.total != null ? T("مجموعك حتى الآن " + nf(s.total, 1) + " من " + nf(s.wsofar || 0, 0), "Your total so far: " + nf(s.total, 1) + " of " + nf(s.wsofar || 0, 0)) : T("لم تُرصد علامات بعد", "No marks yet"), null],
       ["materials", "book", T("المحاضرات والمواد", "Lectures & materials"), (D.en.materials || []).length ? T((D.en.materials || []).length + " مادة من المحاضر", (D.en.materials || []).length + " item(s) from your lecturer") : T("الشرائح والملخصات والروابط", "Slides, summaries and links"), null],
@@ -192,6 +193,7 @@
       ["", "palette", T("المظهر", "Theme"), T("اختر السمة التي تريح عينيك", "Choose a theme that is easy on your eyes"), null, false, true]
     ];
     out += '<div class="tiles">' + tiles.map(([k, i, t, sub, cnt, hot, skin]) =>
+      k.startsWith("@") ? `<a class="tile" href="${esc(k.slice(1))}" style="text-decoration:none;color:inherit"><div class="ibox gold">${ic(i)}</div><div><h3>${t}</h3><p>${esc(sub)}</p></div><span class="go">${ic("left", "sm")}</span></a>` :
       `<button class="tile" ${skin ? "data-skin-open" : `data-go="${k}"`}><div class="ibox ${k === "objectives" ? "gold" : ""}">${ic(i)}</div>
         ${cnt != null ? `<span class="cnt ${hot ? "hot" : ""} num">${cnt}</span>` : ""}<div><h3>${t}</h3><p>${esc(sub)}</p></div><span class="go">${ic("left", "sm")}</span></button>`).join("") + "</div>";
     return out;
@@ -250,18 +252,36 @@
       <span class="row" style="gap:8px">${+l.contrib || +l.contrib_min ? `<span class="tiny">${T("مداخلات ", "Contributions ")}${l.contrib}${+l.contrib_min ? " · " + nf(+l.contrib_min, 1) + T(" د", " min") : ""}</span>` : ""}<span class="pill ${SL[l.status][1]}">${SL[l.status][0]}</span></span></div>`).join("")}</div>`;
     return h;
   }
+  // بنوك الاختبارات التدريبية: ملفات practice/question_bank_chNN.csv أو .json، تُكتشف تلقائيًّا (1.8)
+  function practiceBanks() {
+    if (D.prac) return D.prac;
+    D.prac = Promise.all(Array.from({ length: 10 }, (_, i) => i + 1).map(async (n) => {
+      for (const ext of [".csv", ".json"]) { try { const r = await fetch("practice/question_bank_ch" + String(n).padStart(2, "0") + ext, { method: "HEAD", cache: "no-cache" }); if (r.ok) return n; } catch (e) { } }
+      return 0; })).then((x) => (D.pracList = x.filter(Boolean)));
+    return D.prac;
+  }
   function pMaterials() {
     const M0 = D.en.materials || [];
+    if (!D.pracList) practiceBanks().then(() => { if ((location.hash || "").startsWith("#/materials")) route(); });
+    const P = D.pracList || [];
     let h = crumb(T("المحاضرات والمواد", "Lectures & materials"), T("الشرائح والملخصات والروابط التي ينشرها المحاضر", "Slides, summaries and links published by your lecturer"));
-    if (!M0.length) return h + emptyBox("book", T("لا مواد منشورة بعد", "No materials published yet"), "");
-    const by = {}; M0.forEach((m) => (by[m.chapter || 0] = by[m.chapter || 0] || []).push(m));
-    return h + Object.keys(by).sort((a, b) => (+a || 99) - (+b || 99)).map((ch) => `<div class="sect"><h3>${+ch ? T("الفصل ", "Chapter ") + ch : T("عام", "General")}</h3><div class="list card">${by[ch].map((m) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${esc(m.title)}</b>
+    if (!M0.length && !P.length) return h + emptyBox("book", T("لا مواد منشورة بعد", "No materials published yet"), "");
+    const cat = (m) => m.category || (m.chapter ? "chapter" : "general");
+    const groups = [["general", T("عام", "General")]];
+    const chs = [...new Set(M0.filter((m) => cat(m) === "chapter").map((m) => +m.chapter).concat(P))].sort((x, y) => x - y);
+    chs.forEach((n) => groups.push(["ch" + n, T("الفصل ", "Chapter ") + n]));
+    groups.push(["project", T("المشروع", "Project")]);
+    const of = (g) => M0.filter((m) => (g.startsWith("ch") ? cat(m) === "chapter" && +m.chapter === +g.slice(2) : cat(m) === g));
+    const prac = (n) => `<div class="li"><div class="grow"><b>${T("اختبار تدريبي — الفصل ", "Practice test — Chapter ")}${n}</b><div class="tiny">${T("ثلاثة نماذج، والشرح بعد كل سؤال. لا يُرصد في علاماتك.", "Three forms, with an explanation after every question. Not counted in your marks.")}</div></div><a class="btn sm primary" href="practice/quiz.html?c=${n}">${T("ابدأ", "Start")}</a></div>`;
+    return h + groups.map(([g, title]) => { const L = of(g), pn = g.startsWith("ch") && P.includes(+g.slice(2)) ? +g.slice(2) : 0;
+      if (!L.length && !pn) return "";
+      return `<div class="sect"><h3>${title}</h3><div class="list card">${L.map((m) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${esc(m.title)}</b>
       ${m.url ? `<div><a href="${esc(m.url)}" target="_blank" rel="noopener" class="tiny" dir="ltr">${esc(m.url.length > 60 ? m.url.slice(0, 60) + "…" : m.url)}</a></div>` : ""}
-      ${m.files.length ? `<div class="flist" style="margin-top:6px">${m.files.map((f) => `<div class="frow">${FF.badge(f)}<span class="nm">${esc(f.name)}</span><span class="sz">${FF.size(f.size)}</span><button class="btn sm ghost" data-mdl="${f.id}" data-n="${esc(f.name)}">${ic("download", "sm")}</button></div>`).join("")}</div>` : ""}</div><span class="tiny">${esc(ago(m.created_at))}</span></div>`).join("")}</div></div>`).join("");
+      ${m.files.length ? `<div class="flist" style="margin-top:6px">${m.files.map((f) => `<div class="frow">${FF.badge(f)}<span class="nm">${esc(f.name)}</span><span class="sz">${FF.size(f.size)}</span><button class="btn sm ghost" data-mdl="${f.id}" data-n="${esc(f.name)}">${ic("download", "sm")}</button></div>`).join("")}</div>` : ""}</div><span class="tiny">${esc(ago(m.created_at))}</span></div>`).join("")}${pn ? prac(pn) : ""}</div></div>`; }).join("");
   }
   function pNews() {
     const A0 = D.en.announcements || [];
-    return crumb(T("الإعلانات", "Announcements")) + (A0.length ? `<div class="list card">${A0.map((a) => `<div class="li" style="align-items:flex-start"><div class="grow">${a.pinned ? `<span class="pill warn">${T("مثبّت", "Pinned")}</span> ` : ""}<b>${esc(a.title)}</b>${a.body ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(a.body)}</div>` : ""}</div><span class="tiny">${esc(fmtDT(a.created_at, false))}</span></div>`).join("")}</div>` : emptyBox("bell", T("لا إعلانات", "No announcements"), ""));
+    return crumb(T("الإعلانات", "Announcements")) + (A0.length ? `<div class="list card">${A0.map((a) => `<div class="li" style="align-items:flex-start"><div class="grow">${a.pinned ? `<span class="pill warn">${T("مثبّت", "Pinned")}</span> ` : ""}<b>${esc(a.title)}</b>${a.body ? `<div style="margin-top:4px">${U.lines(a.body)}</div>` : ""}</div><span class="tiny">${esc(fmtDT(a.created_at, false))}</span></div>`).join("")}</div>` : emptyBox("bell", T("لا إعلانات", "No announcements"), ""));
   }
 
   function pQuizzes() {

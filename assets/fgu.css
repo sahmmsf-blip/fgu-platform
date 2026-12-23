@@ -96,3 +96,29 @@ table.rub td.cx textarea{margin-top:6px;min-height:44px;font-size:12.5px;padding
 table.rub td.lc{width:17%}
 @media (max-width:600px){table.rub{border-spacing:4px;font-size:12px}table.rub td.lc{width:auto;min-width:64px}table.rub td.cn{min-width:96px}}
 #gDet,.glist{min-width:0}
+/* ===== 1.6: المراقبة والمسائل المكتوبة ===== */
+.xwarn{position:fixed;inset:0;z-index:90;background:rgba(10,18,32,.72);display:grid;place-items:center;padding:20px}
+.xwarn .xw-box{background:var(--surface);color:var(--ink);border-radius:18px;padding:24px;max-width:420px;text-align:center;box-shadow:var(--sh-lg);display:grid;gap:10px;justify-items:center}
+.xwarn .xw-box svg{color:var(--danger)}
+.qnav .wq{border-style:dashed}
+.qnav .wq.done{border-style:solid}
+.opt.rvo.is-mine{border-color:var(--accent);background:var(--accent-soft)}
+/* 1.6: زر الاعتراض لا يوسّع صف العلامة على الهاتف */
+.list .li > div:first-child{min-width:0}
+[data-appeal]{white-space:normal;text-align:start;height:auto;max-width:100%}
+
+/* ── 1.8: ألوان مسطحة فقط في المنصة كلها (بلا تدرجات لونية) ── */
+.hero::before{background-image:none!important;-webkit-mask-image:none!important;mask-image:none!important}
+.portal::before{background:var(--accent)!important}
+.rankw.is-top,.podium,.motiv.b-mid,.motiv.b-low,.honor-in{background:var(--surface)!important}
+.honor{background:var(--gold)!important}
+.honor-rib,.hw-rib{background:var(--gold-soft)!important}
+.mv-ic,.motiv.b-low .mv-ic{background:var(--accent)!important}
+.pspot-f.on{background:var(--gold-soft)!important;color:var(--accent)!important}
+.free-strip a{background:var(--gold-soft)!important}
+.rkt tr.b-top td{background:var(--gold-soft)!important}
+.hwall{background:var(--accent-2)!important}
+/* 1.8: أسماء الملفات الطويلة بلا مسافات لا تتجاوز عرض الهاتف */
+.list .li > .grow{min-width:0}
+.flist,.frow{max-width:100%;min-width:0}
+.frow .nm{min-width:0;overflow-wrap:anywhere;word-break:break-word}

@@ -2,7 +2,7 @@
 (function () {
   const { $, esc, toast, openSheet, closeSheet, confirmSheet, initSkin, skinPicker, spin, greet, firstName, fmtDT, toLocalInput, fromLocalInput, download, csv } = U;
   const { rpc, session, setSession, remembered, lvChip, lvBar, nf, pc, outcomeMastery, chaptersOf, emptyBox, LV, lvOf, copy } = F;
-  initSkin("teacher", "white");
+  initSkin("teacher", "fgu");
   const S = { boot: null, sec: null, roster: [], assess: [], book: null, qs: null, ready: false };
   const sec = () => S.boot.sections.find((x) => x.id === S.sec) || null;
   const course = () => S.boot.courses.find((c) => c.id === (sec() || {}).course_id) || S.boot.courses[0];
@@ -1590,7 +1590,7 @@
     return L.join("\n");
   }
   const waRelease = (a) => `نُشرت علامات «${a.title}» على المنصة.\nاطّلع على علامتك${a.kind === "assignment" || a.kind === "exam" ? " وملاحظات المحاضر" : ""} من صفحة «علاماتي»، ويمكنك الاعتراض خلال ${nf(+(course().settings || {}).appeal_days || 7, 0)} أيام.\n\n${siteUrl()}`;
-  const waAnn = (x) => `${x.title}${x.body ? "\n" + x.body : ""}\n\n${course().title} — ${sec().name}\n${siteUrl()}`;
+  const waAnn = (x) => { const b = x.body_view != null ? x.body_view : x.body; return `${x.title}${b ? "\n" + b : ""}\n\n${course().title} — ${sec().name}\n${siteUrl()}`; };
   function waShare(text, head) {
     const s = openSheet(`<h3>${ic("chat", "sm")} ${esc(head || "نص جاهز لقناة الواتساب")}</h3><p class="tiny">عدّل النص إن أردت، ثم انسخه أو افتحه في واتساب.</p>
       <textarea class="input" id="waT" rows="9" dir="rtl" style="margin-top:8px">${esc(text)}</textarea>
@@ -1792,27 +1792,47 @@
   } };
 
   // ---------- الإعلانات والمواد ----------
+  const nextTue = (d0) => { const d = d0 ? new Date(d0) : new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + ((2 - d.getDay() + 7) % 7)); return d.toISOString().slice(0, 10); };
+  const arDate = (iso) => { const M = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"], d = new Date(iso + "T12:00:00"); return d.getDate() + " " + M[d.getMonth()] + " " + d.getFullYear(); };
+  const ANN_TPL = [
+    { n: "نموذج: تذكير قبل محطة أو امتحان", title: () => "تذكير: [المحطة / الامتحان] بعد أسبوع | Reminder: [milestone / exam] in one week",
+      body: () => "تذكير: موعد [المحطة الرئيسية … / اختبار منتصف الفصل / الاختبار النهائي] يوم [التاريخ].\n[للمحطة:] استخدم النموذج الموجود في المواد، وراجع معايير التقييم قبل التسليم.\n[للامتحان:] يشمل [الفصول …]. راجع ملخصات الفصول ومسائل المستوى 2 في الكتاب.\n\nReminder: [Milestone … / the midterm / the final exam] is on [date].\n[Milestone:] use the template in Materials and check the rubric before you submit.\n[Exam:] it covers [chapters …]. Review the chapter summaries and the Level 2 problems in the book." },
+    { n: "نموذج: تذكير بمحاضرة اليوم", title: () => "📢 تذكير بمحاضرة اليوم الثلاثاء " + arDate(nextTue()),
+      body: () => "🎓 جامعة فلوريدا العالمية (FGU)\n🏛️ كلية ريادة الأعمال — برنامج البكالوريوس [BUA – 01] وبرنامج الماجستير [BUA - 01]\n\n📘 المادة: الإدارة المالية (BUA 162 / BUA 662)\n🏷️ التصنيف: تخصص دقيق (AI)\n👨‍🏫 المحاضر: أ. سهم الهلالات العجارمة\n\n⏰ المواعيد:\n* 9:00 مساءً بتوقيت باكستان\n* 7:00 مساءً بتوقيت مكة المكرمة والمملكة الأردنية وسوريا\n* 6:00 مساءً بتوقيت مصر\n* 5:00 مساءً بتوقيت نيجيريا والجزائر وتونس وتشاد\n* 4:00 عصراً بتوقيت المغرب وغينيا بيساو والسنغال وغامبيا" }
+  ];
   VIEWS.content = { title: "الإعلانات والمواد", secAware: true, async render(el) {
     const [A0, M0] = await Promise.all([rpc("t_anns", { p_section: S.sec }), rpc("t_mats", { p_section: S.sec })]);
     let h = `<div class="vhead"><div><h2>الإعلانات والمواد — ${esc(sec().name)}</h2><p>الإعلان يظهر للطالب أول ما يدخل، والمواد (شرائح وملخصات وروابط) في صفحة «المحاضرات والمواد» عنده.</p></div>
       <div class="toolbar"><button class="btn primary" id="nNew">＋ إعلان</button><button class="btn outline" id="mNew">＋ مادة</button></div></div>`;
-    h += `<div class="sect" style="margin-top:0"><h3>${ic("bell", "sm")} الإعلانات</h3>` + (A0.length ? '<div class="list card">' + A0.map((x) => `<div class="li" style="align-items:flex-start"><div class="grow">${x.pinned ? '<span class="pill warn">مثبّت</span> ' : ""}<b>${esc(x.title)}</b>${x.body ? `<div class="tiny" style="white-space:pre-wrap;margin-top:4px">${esc(x.body)}</div>` : ""}<div class="tiny">${esc(fmtDT(x.created_at, false))}</div></div>
+    h += `<div class="sect" style="margin-top:0"><h3>${ic("bell", "sm")} الإعلانات</h3>` + (A0.length ? '<div class="list card">' + A0.map((x) => `<div class="li" style="align-items:flex-start"><div class="grow">${x.pinned ? '<span class="pill warn">مثبّت</span> ' : ""}<b>${esc(x.title)}</b>${x.body ? `<div class="tiny" style="margin-top:4px">${U.lines(x.body_view != null ? x.body_view : x.body)}</div>` : ""}<div class="tiny">${esc(fmtDT(x.created_at, false))}</div></div>
       <div class="row" style="gap:6px"><button class="btn sm ghost" data-nw="${x.id}">${ic("chat", "sm")}واتساب</button><button class="btn sm outline" data-ne="${x.id}">تعديل</button><button class="btn sm ghost" data-nd="${x.id}">حذف</button></div></div>`).join("") + "</div>" : '<div class="card pad tiny">لا إعلانات.</div>') + "</div>";
-    h += `<div class="sect"><h3>${ic("book", "sm")} المواد</h3>` + (M0.length ? '<div class="list card">' + M0.map((m) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${m.chapter ? "الفصل " + m.chapter + ": " : ""}${esc(m.title)}</b>${m.published ? "" : ' <span class="pill">مخفية</span>'}
+    const mcat = (m) => m.category || (m.chapter ? "chapter" : "general");
+    const MG = [["general", "عام"]].concat([...new Set(M0.filter((m) => mcat(m) === "chapter").map((m) => +m.chapter))].sort((a, b) => a - b).map((n) => ["ch" + n, "الفصل " + n])).concat([["project", "المشروع"]]);
+    const mOf = (g) => M0.filter((m) => (g.startsWith("ch") ? mcat(m) === "chapter" && +m.chapter === +g.slice(2) : mcat(m) === g));
+    const mItem = (m) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${esc(m.title)}</b>${m.published ? "" : ' <span class="pill">مخفية</span>'}
       ${m.url ? `<div class="tiny" dir="ltr"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.url)}</a></div>` : ""}${m.files.length ? `<div class="flist" style="margin-top:6px">${m.files.map((f) => `<div class="frow">${FF.badge(f)}<span class="nm">${esc(f.name)}</span><span class="sz">${FF.size(f.size)}</span><button class="btn sm ghost" data-fd="${f.id}">✕</button></div>`).join("")}</div>` : ""}</div>
-      <div class="row" style="gap:6px"><button class="btn sm outline" data-mu="${m.id}">${ic("clip", "sm")}ملف</button><button class="btn sm outline" data-me="${m.id}">تعديل</button><button class="btn sm ghost" data-md="${m.id}">حذف</button></div></div>`).join("") + "</div>" : '<div class="card pad tiny">لا مواد بعد.</div>') + '<input type="file" id="mIn" multiple hidden></div>';
+      <div class="row" style="gap:6px"><button class="btn sm outline" data-mu="${m.id}">${ic("clip", "sm")}ملف</button><button class="btn sm outline" data-me="${m.id}">تعديل</button><button class="btn sm ghost" data-md="${m.id}">حذف</button></div></div>`;
+    h += `<div class="sect"><h3>${ic("book", "sm")} المواد</h3>` + (M0.length ? MG.filter(([g]) => mOf(g).length).map(([g, t]) => `<div class="tiny" style="font-weight:700;margin:10px 2px 6px;color:var(--accent)">${t}</div><div class="list card">${mOf(g).map(mItem).join("")}</div>`).join("") : '<div class="card pad tiny">لا مواد بعد.</div>') + '<input type="file" id="mIn" multiple hidden></div>';
     el.innerHTML = h;
     const annForm = (x) => { const s = openSheet(`<h3>${x ? "تعديل إعلان" : "إعلان جديد"}</h3><label class="field"><span>العنوان</span><input class="input" id="aT" value="${esc(x ? x.title : "")}"></label>
-        <label class="field"><span>النص</span><textarea class="input" id="aB" rows="5">${esc(x ? x.body || "" : "")}</textarea></label><label class="check"><input type="checkbox" id="aP" ${x && x.pinned ? "checked" : ""}> تثبيت أعلى صفحة الطالب</label>
+        <div class="row wrap" style="gap:6px;margin:-4px 0 8px">${x ? "" : ANN_TPL.map((t, k) => `<button class="btn sm outline" data-tpl="${k}">${ic("file", "sm")}${esc(t.n)}</button>`).join("")}<span class="grow"></span><input class="input" type="date" id="aD" style="width:auto"><button class="btn sm ghost" id="aI" title="يُستبدل عند العرض بالعارضين وموضوعاتهم من «جدول الشرح» لذلك اليوم">＋ قائمة العارضين</button></div>
+        <label class="field"><span>النص</span><textarea class="input" id="aB" rows="9">${esc(x ? x.body || "" : "")}</textarea></label>
+        <p class="tiny" style="margin-top:-6px">{{العروض:التاريخ}} و{{presenters:التاريخ}} تظهر للطالب أسماءَ العارضين وموضوعاتهم من «جدول الشرح» لذلك اليوم، فتُضاف الأسماء من الملاحظات (أنت والمساعد) دون تعديل الإعلان.</p>
+        <label class="check"><input type="checkbox" id="aP" ${x && x.pinned ? "checked" : ""}> تثبيت أعلى صفحة الطالب</label>
         <button class="btn primary block" id="aS" style="margin-top:12px">${x ? "حفظ" : "نشر الإعلان"}</button>`);
+      s.querySelectorAll("[data-tpl]").forEach((b) => (b.onclick = () => { const t = ANN_TPL[+b.dataset.tpl]; s.querySelector("#aT").value = t.title(); s.querySelector("#aB").value = t.body(); }));
+      s.querySelector("#aD").value = nextTue();
+      s.querySelector("#aI").onclick = () => { const d = s.querySelector("#aD").value; if (!d) return toast("اختر تاريخ المحاضرة", true); const ta = s.querySelector("#aB"), tok = "{{العروض:" + d + "}}", p0 = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, p0) + tok + ta.value.slice(ta.selectionEnd || p0); ta.focus(); };
       s.querySelector("#aS").onclick = async (e) => { spin(e.target, true); const p = { id: x ? x.id : null, section_id: S.sec, title: s.querySelector("#aT").value, body: s.querySelector("#aB").value, pinned: s.querySelector("#aP").checked };
-        try { await rpc("t_ann_save", { p }); toast("حُفظ الإعلان"); route(); if (!x) waOffer(waAnn(p)); else closeSheet(); } catch (y) { toast(y.message, true); spin(e.target, false); } }; };
-    const matForm = (m) => { const s = openSheet(`<h3>${m ? "تعديل مادة" : "مادة جديدة"}</h3><div class="fields two"><label class="field"><span>الفصل</span><select class="input" id="mC">${opt(m ? m.chapter || "" : "", [["", "عام"], ...chs().map((c) => [c.ch, "الفصل " + c.ch])])}</select></label>
+        try { const r = await rpc("t_ann_save", { p }); toast("حُفظ الإعلان"); if (!x) { const L = await rpc("t_anns", { p_section: S.sec }).catch(() => []); const v = L.find((y) => y.id === r.id) || p; route(); waOffer(waAnn(v)); } else { closeSheet(); route(); } } catch (y) { toast(y.message, true); spin(e.target, false); } }; };
+    const matForm = (m) => { const s = openSheet(`<h3>${m ? "تعديل مادة" : "مادة جديدة"}</h3><div class="fields two"><label class="field"><span>القسم</span><select class="input" id="mK">${opt(m ? (m.category || (m.chapter ? "chapter" : "general")) : "chapter", [["general", "عام"], ["chapter", "فصل"], ["project", "المشروع"]])}</select></label>
+        <label class="field" id="mCw"><span>الفصل</span><select class="input" id="mC">${opt(m ? m.chapter || "" : "", [["", "اختر الفصل"], ...chs().map((c) => [c.ch, "الفصل " + c.ch])])}</select></label></div><div class="fields">
         <label class="field"><span>العنوان</span><input class="input" id="mT" value="${esc(m ? m.title : "")}" placeholder="مثال: شرائح المحاضرة 3"></label></div>
         <label class="field"><span>رابط (اختياري: Drive أو YouTube…)</span><input class="input" id="mU" dir="ltr" value="${esc(m ? m.url || "" : "")}" placeholder="https://"></label>
         <label class="check"><input type="checkbox" id="mP" ${!m || m.published ? "checked" : ""}> ظاهرة للطلبة</label><p class="tiny">بعد الحفظ أرفق الملفات (PDF أو PowerPoint… حتى 4 م.ب للملف) من زر «ملف».</p>
         <button class="btn primary block" id="mS" style="margin-top:12px">حفظ</button>`);
-      s.querySelector("#mS").onclick = async (e) => { spin(e.target, true); try { await rpc("t_mat_save", { p: { id: m ? m.id : null, section_id: S.sec, chapter: s.querySelector("#mC").value, title: s.querySelector("#mT").value, url: s.querySelector("#mU").value, published: s.querySelector("#mP").checked } }); closeSheet(); toast("حُفظت المادة"); route(); } catch (y) { toast(y.message, true); spin(e.target, false); } }; };
+      const mVis = () => s.querySelector("#mCw").classList.toggle("hide", s.querySelector("#mK").value !== "chapter"); s.querySelector("#mK").onchange = mVis; mVis();
+      s.querySelector("#mS").onclick = async (e) => { spin(e.target, true); try { await rpc("t_mat_save", { p: { id: m ? m.id : null, section_id: S.sec, category: s.querySelector("#mK").value, chapter: s.querySelector("#mK").value === "chapter" ? s.querySelector("#mC").value : "", title: s.querySelector("#mT").value, url: s.querySelector("#mU").value, published: s.querySelector("#mP").checked } }); closeSheet(); toast("حُفظت المادة"); route(); } catch (y) { toast(y.message, true); spin(e.target, false); } }; };
     el.querySelector("#nNew").onclick = () => annForm(null); el.querySelector("#mNew").onclick = () => matForm(null);
     el.querySelectorAll("[data-ne]").forEach((b) => (b.onclick = () => annForm(A0.find((x) => x.id === b.dataset.ne))));
     el.querySelectorAll("[data-nw]").forEach((b) => (b.onclick = () => waShare(waAnn(A0.find((x) => x.id === b.dataset.nw)))));

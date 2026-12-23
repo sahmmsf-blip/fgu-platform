@@ -21,6 +21,14 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   color-scheme: light;
 }
+:root[data-skin="fgu"]{
+  /* 1.8: ألوان كتاب المقرر — كحلي #164C78 وذهبي #B8913F، مسطحة بلا تدرجات */
+  --bg:#f6f7f9; --bg-2:#edf0f4; --surface:#ffffff; --surface-2:#f1f4f7; --line:#dfe5ec; --line-2:#cdd6e0;
+  --ink:#1e2329; --ink-2:#4b5563; --ink-3:#8a949e;
+  --accent:#164C78; --accent-2:#0F3556; --accent-ink:#ffffff; --accent-soft:#eef3f8; --accent-line:#c9d7e5;
+  --gold:#B8913F; --gold-soft:#f4ecda; --hero:#164C78; --hero-ink:#ffffff; --hero-2:#0F3556;
+  --l3:#164C78; --l3-bg:#eef3f8;
+}
 :root[data-skin="navy"]{
   --bg:#f3f0e8; --bg-2:#e9e4d8; --surface:#fffdf8; --surface-2:#f1ece1; --line:#e0d9c8; --line-2:#cfc6b1;
   --ink:#101826; --ink-2:#47505f; --ink-3:#858b93;

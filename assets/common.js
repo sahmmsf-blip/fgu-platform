@@ -9,6 +9,8 @@
   const EN = () => document.documentElement.lang === "en";   // صفحة الطالب بالإنجليزية
   const LC = () => (EN() ? "en-GB" : LOC);
 
+  // 1.8: نص متعدد الأسطر، وكل سطر باتجاهه (العربي من اليمين والإنجليزي من اليسار)
+  function lines(t) { return String(t == null ? "" : t).split(/\r?\n/).map((l) => `<div dir="auto">${esc(l) || "&nbsp;"}</div>`).join(""); }
   function fmtDT(iso, withDay = true) {
     if (!iso) return "—";
     const o = { timeZone: TZ, day: "numeric", month: "long", hour: "numeric", minute: "2-digit" };
@@ -115,6 +117,7 @@
 
   // ---------- السمات (لكل دور سمته المحفوظة على الجهاز) ----------
   const SKINS = {
+    fgu:   { n: "جامعة فلوريدا", e: "Florida Global", c: ["#ffffff", "#164C78", "#B8913F"], m: "#164C78" },
     white: { n: "أبيض رسمي", e: "Formal white", c: ["#ffffff", "#16325a", "#a3742a"], m: "#16325a" },
     navy:  { n: "كحلي ملكي", e: "Royal navy", c: ["#fffdf8", "#0d2340", "#b3842f"], m: "#0d2340" },
     olive: { n: "زيتي", e: "Olive", c: ["#fffdf6", "#4b5a2a", "#a57a2b"], m: "#3d4a22" },
@@ -122,7 +125,7 @@
   };
   let ROLE = "student";
   function applySkin(s) {
-    if (!SKINS[s]) s = "white";
+    if (!SKINS[s]) s = "fgu";
     document.documentElement.setAttribute("data-skin", s);
     document.documentElement.setAttribute("data-theme", s === "night" ? "dark" : "light");
     let m = document.querySelector('meta[name="theme-color"]');
@@ -131,6 +134,8 @@
   }
   function initSkin(role, def) {
     ROLE = role; let s = null;
+    // 1.8: ألوان الكتاب للمنصة كلها — يبدأ الجميع بمظهر «جامعة فلوريدا» مرة واحدة، ثم يبقى اختيار كل جهاز كما هو
+    try { if (!localStorage.getItem("fgu_skin_v18")) { localStorage.removeItem("fgu_skin_student"); localStorage.removeItem("fgu_skin_teacher"); localStorage.setItem("fgu_skin_v18", "1"); } } catch (e) {}
     try { s = localStorage.getItem("fgu_skin_" + role); } catch (e) {}
     applySkin(s || def); return s || def;
   }
@@ -185,16 +190,12 @@
       const t = Math.floor(n / 10), u = n % 10; return u ? (u === 1 ? "الحادي" : ORD[u]) + " و" + TENS[t] : TENS[t];
     },
     band: (r, n) => (r == null ? null : r <= 10 ? "top" : r > n - Math.floor(n / 3) ? "low" : "mid"),
-    theme(r, n) {
+    theme(r, n) {   // 1.8: ألوان مسطحة بلا تدرجات
       const b = RK.band(r, n);
-      if (!b) return "linear-gradient(135deg,#9aa4b2,#5b6575)";
-      if (r === 1) return "linear-gradient(135deg,#fff1b8,#fbbf24 45%,#b7791f)";
-      if (r === 2) return "linear-gradient(135deg,#ffffff,#cbd5e1 45%,#64748b)";
-      if (r === 3) return "linear-gradient(135deg,#ffe4c7,#e08a3c 50%,#8a4a14)";
-      if (b === "top") { const h = 258 - (r - 4) * 8; return `linear-gradient(135deg,hsl(${h} 85% 70%),hsl(${h} 62% 46%) 55%,hsl(${h + 8} 70% 30%))`; }
-      if (b === "low") return "linear-gradient(135deg,#fdba74,#f97316 55%,#c2410c)";
-      const lowStart = n - Math.floor(n / 3), p = Math.min(1, Math.max(0, (r - 11) / Math.max(1, lowStart - 11))), h = 166 + p * 46;
-      return `linear-gradient(135deg,hsl(${h} 70% 58%),hsl(${h} 72% 38%) 55%,hsl(${h + 10} 75% 26%))`;
+      if (!b) return "#8a949e";
+      if (r === 1) return "#B8913F"; if (r === 2) return "#8a949e"; if (r === 3) return "#9a6a3a";
+      if (b === "top") return "#164C78"; if (b === "low") return "#a8392e";
+      return "#2c6a3b";
     },
     star: '<svg class="rk-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.6 21l1.6-7.1L1.8 9.1 9 8.4z" fill="#fbbf24" stroke="#92400e" stroke-width=".7" stroke-linejoin="round"/></svg>',
     confetti(n) {
@@ -206,5 +207,5 @@
   };
 
   window.U = { $, esc, L, fmtDT, fmtTime, toLocalInput, fromLocalInput, mmss, digits, toast, openSheet, closeSheet,
-               confirmSheet, rpcFetch, cycleTheme, download, csv, SKINS, applySkin, initSkin, skinPicker, spin, greet, firstName, ago, TZ, HONOR, RK };
+               confirmSheet, lines, rpcFetch, cycleTheme, download, csv, SKINS, applySkin, initSkin, skinPicker, spin, greet, firstName, ago, TZ, HONOR, RK };
 })();
