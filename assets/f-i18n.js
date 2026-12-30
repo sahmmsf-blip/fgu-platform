@@ -59,7 +59,7 @@
     "منصة مقرر الإدارة المالية – تطبيقات في ريادة الأعمال، برنامج ريادة الأعمال. المحاضر: سهم هلالات العجارمة.":
       "Course platform for Financial Management – Applications in Entrepreneurship, Entrepreneurship Program. Lecturer: Sahm Hlalat Al-Ajarmeh.",
     "قناة الواتساب": "WhatsApp channel", "الدخول": "Login", "الطالب": "Student", "المحاضر": "Lecturer",
-    "جامعة فلوريدا العالمية — منصة مقرر الإدارة المالية · الإصدار 1.4": "Florida Global University — Financial Management course platform · Version 1.4",
+    "جامعة فلوريدا العالمية — منصة مقرر الإدارة المالية · الإصدار 1.6": "Florida Global University — Financial Management course platform · Version 1.6",
     "صفحة الطالب": "Student page",
     "السابق": "Previous", "علّم للمراجعة": "Flag for review", "التالي": "Next", "خريطة الأسئلة": "Question map",
     "مُجاب ·": "answered ·", "معلَّم": "flagged", "تسليم الإجابات": "Submit answers", "النتيجة": "Result", "العودة إلى صفحتي": "Back to my page",
@@ -121,7 +121,20 @@
     "يجب الإقرار بأن العمل من إنجازك قبل التسليم": "You must confirm the work is your own before submitting",
     "لا يوجد ما يُسلَّم: اكتب إجابتك أو أرفق ملفًا": "Nothing to submit: write your answer or attach a file",
     "الواجب غير موجود": "Assignment not found", "تعذّر تحميل مكتبة الضغط؛ تحقق من الاتصال": "Could not load the compression library; check your connection",
+    // 1.6
+    "انتهى وقت الاختبار": "Time is up for this exam", "ارفع صورة الحل أو ملف PDF": "Upload a photo of your solution or a PDF file",
+    "هذا الاختبار مفتوح على جهاز آخر؛ أكمله من الجهاز نفسه أو راجع المحاضر": "This exam is open on another device; finish it on that device or contact your lecturer",
+    "تظهر نتيجة الاختبار بعد أن ينشرها المحاضر": "The exam result appears after your lecturer releases it",
+    "لا يمكن الاعتراض على هذه العلامة": "This mark cannot be appealed", "لديك اعتراض مفتوح على هذه العلامة": "You already have an open appeal on this mark",
+    "اكتب سبب الاعتراض بوضوح (10 أحرف على الأقل)": "Explain the reason for your appeal clearly (at least 10 characters)",
+    "الرابط غير صالح؛ انسخه كاملًا ويبدأ بـ https://": "Invalid link; copy the full link starting with https://",
+    "نوع غير صالح": "Invalid type", "الطالب غير مسجل": "The student is not enrolled",
   };
+  // رسائل فيها أرقام متغيرة
+  const ERR_RX = [
+    [/^انتهت مهلة الاعتراض على هذه العلامة \((\d+) أيام من نشرها\)$/, (m) => `The appeal period for this mark has ended (${m[1]} days after release)`],
+  ];
+  const errEn = (s) => { s = String(s == null ? "" : s); if (ERR[s]) return ERR[s]; for (const [rx, f] of ERR_RX) { const m = s.match(rx); if (m) return f(m); } return s; };
   const T = (ar, en) => (lang === "en" ? en : ar);
   // البيانات القادمة من قاعدة البيانات: الحقل الإنجليزي إن وُجد
   const pick = (o, k) => (lang === "en" && o && o[k + "_en"]) ? o[k + "_en"] : (o ? o[k] : "");
@@ -134,7 +147,7 @@
     lang = l === "en" ? "en" : "ar"; try { localStorage.setItem(KEY, lang); } catch (e) { }
     setDir(); applyStatic(); document.dispatchEvent(new CustomEvent("langchange"));
   }
-  window.I18N = { get lang() { return lang; }, T, pick, comp, name, err: (m) => (lang === "en" && ERR[m] ? ERR[m] : m), setLang, applyStatic, toggle: () => setLang(lang === "en" ? "ar" : "en") };
+  window.I18N = { get lang() { return lang; }, T, pick, comp, name, err: (m) => (lang === "en" ? errEn(m) : m), setLang, applyStatic, toggle: () => setLang(lang === "en" ? "ar" : "en") };
   setDir(); applyStatic();
   document.addEventListener("click", (e) => { if (e.target.closest("[data-lang-toggle]")) { e.preventDefault(); window.I18N.toggle(); } });
 })();

@@ -467,7 +467,7 @@
       return `<div class="sect"><h3>${ic(k.kind === "quiz" ? "file" : k.kind === "project" ? "flag" : k.kind === "tasks" ? "check" : "award", "sm")}${esc(k.title)} <span class="pill">${nf(+k.weight, 0)}٪</span></h3>` +
         (A.length ? '<div class="g2">' + A.map((a) => { const codes = a.kind === "quiz" ? (a.quiz.objectives || []) : [...new Set(a.parts.map((p) => p.objective_code))];
           const isA = a.kind === "assignment", isX = a.kind === "exam", isQz = a.kind === "quiz", prog = isQz || isX ? a.takers : isA ? a.subs : a.entered, of = st.length || 1;
-          const desc = isA ? `واجب على المنصة · ${a.parts.length} معايير روبرك · من ${nf(+a.max_score, 2)} · سلّم ${a.subs} من ${st.length} · صُحّح ${a.graded}${a.ungraded ? ` · <b style="color:var(--accent)">ينتظر التصحيح ${a.ungraded}</b>` : ""} · الموعد ${esc(fmtDT(a.close_at, false))}`
+          const desc = isA ? `واجب على المنصة · ${a.parts.length} معايير روبرك · من ${nf(+a.max_score, 2)} · سلّم ${a.subs} من ${st.length} · صُحّح ${a.graded}${a.ungraded ? ` · <b style="color:var(--accent)">ينتظر التصحيح ${a.ungraded}</b>` : ""} · الموعد ${a.close_at ? esc(fmtDT(a.close_at, false)) : "بلا موعد (نهاية الفصل)"}`
             : isX ? `اختبار على المنصة · ${a.quiz.n ? a.quiz.n + " اختيار من متعدد" : ""}${a.quiz.n && (a.quiz.written || []).length ? " + " : ""}${(a.quiz.written || []).length ? a.quiz.written.length + " مسائل مكتوبة" : ""} · من ${nf(+a.max_score, 2)} · ${a.quiz.minutes} د · قدّمه ${a.takers} من ${st.length}${a.review ? ` · <b style="color:var(--accent)">ينتظر التصحيح ${a.review}</b>` : ""}${a.open_at ? " · " + esc(fmtDT(a.open_at, false)) : ""}`
             : isQz ? `اختبار قصير · ${a.quiz.n} أسئلة${a.quiz.minutes ? " · " + a.quiz.minutes + " د" : ""} · ${a.quiz.attempts ? a.quiz.attempts + " محاولات" : "محاولات غير محدودة"} · ${a.attempts} محاولة من ${a.takers} طالبًا${a.close_at ? " · يُغلق " + esc(fmtDT(a.close_at, false)) : ""}`
             : `يدوي · ${a.parts.length} أجزاء · من ${nf(+a.max_score, 2)} · رُصد لـ ${a.entered} من ${st.length}`;
@@ -1257,9 +1257,10 @@
       const d = document.createElement("div"); d.className = "crit"; if (p && p.id) d.dataset.id = p.id;
       const mx = p ? +(p.max_score != null ? p.max_score : p.max) : 4;
       const lv = p && p.levels && p.levels.length === 4 ? p.levels : RLF.map((k, i) => ({ name: RLV[i], pts: round2(mx * k), desc: "" }));
+      d.dataset.names = JSON.stringify(lv.map((l, i) => l.name || RLV[i]));
       d.innerHTML = `<div class="hd"><input class="input" data-cl placeholder="المعيار (مثال: دقة الحسابات)" value="${esc(p ? p.label : "")}"><select class="input" data-co>${objOpts(p && p.objective_code)}</select>
           <input class="input num" type="number" min="0.25" step="0.25" data-cm value="${mx}" title="العلامة القصوى للمعيار"><button class="btn sm ghost" type="button" data-rm title="حذف المعيار">✕</button></div>
-        <div class="lv4">${lv.map((l, i) => `<div><label><span>${RLV[i]}</span><input class="input num" type="number" min="0" step="0.25" data-lp="${i}" value="${+l.pts}"></label><textarea class="input" data-ld="${i}" placeholder="وصف الأداء في هذا المستوى">${esc(l.desc || "")}</textarea></div>`).join("")}</div>`;
+        <div class="lv4">${lv.map((l, i) => `<div><label><span>${esc(l.name || RLV[i])}</span><input class="input num" type="number" min="0" step="0.25" data-lp="${i}" value="${+l.pts}"></label><textarea class="input" data-ld="${i}" placeholder="وصف الأداء في هذا المستوى">${esc(l.desc || "")}</textarea></div>`).join("")}</div>`;
       box.appendChild(d);
       d.querySelector("[data-rm]").onclick = () => { d.remove(); sum(); };
       d.querySelector("[data-cm]").oninput = (e) => { const m = +e.target.value || 0; d.querySelectorAll("[data-lp]").forEach((x, i) => (x.value = round2(m * RLF[i]))); sum(); };
@@ -1274,7 +1275,7 @@
     q("#gTpl").onchange = (e) => { const t = TPL.find((x) => x.id === e.target.value); e.target.value = ""; if (!t) return; t.criteria.forEach((p) => addCrit(Object.assign({}, p, { id: null }))); toast("أُضيفت معايير القالب «" + t.title + "»"); };
     const parts = () => [...box.children].map((d) => {
       const p = { id: d.dataset.id || null, label: d.querySelector("[data-cl]").value.trim(), objective_code: d.querySelector("[data-co]").value,
-        levels: [0, 1, 2, 3].map((i) => ({ name: RLV[i], pts: +d.querySelector(`[data-lp="${i}"]`).value, desc: d.querySelector(`[data-ld="${i}"]`).value.trim() })) };
+        levels: [0, 1, 2, 3].map((i) => ({ name: (JSON.parse(d.dataset.names || "[]")[i]) || RLV[i], pts: +d.querySelector(`[data-lp="${i}"]`).value, desc: d.querySelector(`[data-ld="${i}"]`).value.trim() })) };
       p.max_score = p.levels[0].pts; return p;
     });
     const check = (P) => {
@@ -1348,7 +1349,7 @@
     const k = X.map(subSt), subm = X.filter((x) => x.sub && x.sub.version > 0).length, late = X.filter((x) => x.sub && x.sub.version > 0 && x.sub.late_minutes > 0).length;
     const ok = k.filter((z) => z[0] === "ok").length, wait = k.filter((z) => z[0] === "wait" || z[0] === "late").length;
     const sc = X.filter((x) => x.sub && x.sub.graded_at).map(sumSc), avg = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null;
-    let h = `<div class="vhead"><div><h2>${esc(d.title)}</h2><p>الموعد ${esc(fmtDT(d.close_at))} · ${esc(policyTxt(A))}${A.resubmit ? " · إعادة التسليم مسموحة" : ""} · ${A.released ? '<b style="color:var(--ok)">العلامات منشورة للطلبة</b>' : "<b>العلامات غير منشورة</b>"}</p></div>
+    let h = `<div class="vhead"><div><h2>${esc(d.title)}</h2><p>الموعد ${d.close_at ? esc(fmtDT(d.close_at)) : "بلا موعد (نهاية الفصل)"} · ${esc(policyTxt(A))}${A.resubmit ? " · إعادة التسليم مسموحة" : ""} · ${A.released ? '<b style="color:var(--ok)">العلامات منشورة للطلبة</b>' : "<b>العلامات غير منشورة</b>"}</p></div>
       <div class="toolbar"><a class="btn outline" href="#assess">${ic("right", "sm")}التقويمات</a><button class="btn ${A.released ? "outline" : "primary"}" id="gRel">${ic("eye", "sm")}${A.released ? "إخفاء العلامات" : "نشر العلامات"}</button>
         <button class="btn outline" id="gAn">${ic("chart", "sm")}التحليل</button><button class="btn outline" id="gSim">${ic("copy", "sm")}فحص التشابه</button><button class="btn outline" id="gZip">${ic("download", "sm")}تنزيل الكل ZIP</button><button class="btn ghost" id="gEd">${ic("pen", "sm")}تعديل الواجب</button></div></div>`;
     h += `<div class="kpi-row"><div class="kp">${ic("inbox")}<b class="num">${subm}/${X.length}</b><span>سلّموا</span><small>${X.length ? Math.round(subm / X.length * 100) : 0}٪ من الشعبة</small></div>
@@ -1582,6 +1583,7 @@
     const L = [`${KINDN[a.kind]}: ${a.title}`, `${course().title} — ${sec().name}`];
     if (a.open_at) L.push("يفتح: " + fmtDT(a.open_at));
     if (a.close_at) L.push((a.kind === "assignment" ? "موعد التسليم: " : "يُغلق: ") + fmtDT(a.close_at));
+    else if (a.kind === "assignment") L.push("موعد التسليم: نهاية الفصل الدراسي");
     if (a.kind === "quiz") L.push(`${a.quiz.n} أسئلة${a.quiz.minutes ? " · " + a.quiz.minutes + " دقيقة" : ""} · ${a.quiz.attempts ? a.quiz.attempts + " محاولات" : "محاولات غير محدودة"}`);
     if (a.kind === "exam") L.push(`${a.quiz.minutes} دقيقة · محاولة واحدة`);
     if (a.kind === "quiz" || a.kind === "exam") L.push("الاختبار مراقَب: افتحه من جهاز واحد، ولا تغادر صفحة الاختبار حتى تسلّم.");
@@ -1813,7 +1815,11 @@
       ${m.url ? `<div class="tiny" dir="ltr"><a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.url)}</a></div>` : ""}${m.files.length ? `<div class="flist" style="margin-top:6px">${m.files.map((f) => `<div class="frow">${FF.badge(f)}<span class="nm">${esc(f.name)}</span><span class="sz">${FF.size(f.size)}</span><button class="btn sm ghost" data-fd="${f.id}">✕</button></div>`).join("")}</div>` : ""}</div>
       <div class="row" style="gap:6px"><button class="btn sm outline" data-mu="${m.id}">${ic("clip", "sm")}ملف</button><button class="btn sm outline" data-me="${m.id}">تعديل</button><button class="btn sm ghost" data-md="${m.id}">حذف</button></div></div>`;
     h += `<div class="sect"><h3>${ic("book", "sm")} المواد</h3>` + (M0.length ? MG.filter(([g]) => mOf(g).length).map(([g, t]) => `<div class="tiny" style="font-weight:700;margin:10px 2px 6px;color:var(--accent)">${t}</div><div class="list card">${mOf(g).map(mItem).join("")}</div>`).join("") : '<div class="card pad tiny">لا مواد بعد.</div>') + '<input type="file" id="mIn" multiple hidden></div>';
+    h += `<div class="sect"><h3>${ic("layers", "sm")} مواد المقرر في المستودع <span class="tiny">(مجلد materials على GitHub)</span></h3><div class="card pad" id="libBox"><span class="tiny">جارٍ الفحص…</span></div></div>`;
     el.innerHTML = h;
+    LIB.loadAll(course()).then((R) => { const b = el.querySelector("#libBox"); if (!b) return;
+      b.innerHTML = `<p class="tiny" style="margin-bottom:8px">يراها الطالب في أيقونات «مواد المقرر». لإضافة ملفات فصل جديد (مثل الفصل 3) ارفعها إلى المجلد نفسه بالاسم نفسه، فتظهر وحدها دون تعديل أي صفحة.</p>` +
+        LIB.ICONS.map((I) => `<div style="margin-top:8px"><b>${esc(I.t[0])}</b> <span class="tiny">— materials/${esc(I.dir)}/ · ${R[I.k].length} ملف</span>${R[I.k].length ? `<ul class="tiny" style="margin:4px 18px 0">${R[I.k].map((x) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.ar)}</a> <span dir="ltr">(${esc(LIB.fileName(x.url))})</span></li>`).join("")}</ul>` : ""}</div>`).join(""); });
     const annForm = (x) => { const s = openSheet(`<h3>${x ? "تعديل إعلان" : "إعلان جديد"}</h3><label class="field"><span>العنوان</span><input class="input" id="aT" value="${esc(x ? x.title : "")}"></label>
         <div class="row wrap" style="gap:6px;margin:-4px 0 8px">${x ? "" : ANN_TPL.map((t, k) => `<button class="btn sm outline" data-tpl="${k}">${ic("file", "sm")}${esc(t.n)}</button>`).join("")}<span class="grow"></span><input class="input" type="date" id="aD" style="width:auto"><button class="btn sm ghost" id="aI" title="يُستبدل عند العرض بالعارضين وموضوعاتهم من «جدول الشرح» لذلك اليوم">＋ قائمة العارضين</button></div>
         <label class="field"><span>النص</span><textarea class="input" id="aB" rows="9">${esc(x ? x.body || "" : "")}</textarea></label>

@@ -122,3 +122,26 @@ table.rub td.lc{width:17%}
 .list .li > .grow{min-width:0}
 .flist,.frow{max-width:100%;min-width:0}
 .frow .nm{min-width:0;overflow-wrap:anywhere;word-break:break-word}
+
+/* ===== 1.9: مواد المقرر — خمس أيقونات من المستودع (ألوان مسطحة: كحلي وذهبي) ===== */
+.libs{margin:4px 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.libs.in{margin-top:12px}
+.libs-h{padding:10px 16px;border-bottom:1px solid var(--line);font-weight:700;font-size:13.5px;color:var(--ink-2);letter-spacing:.01em}
+.libs-g{display:grid;grid-template-columns:repeat(5,1fr)}
+.lib-i{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px 14px;text-decoration:none;color:var(--ink);font-weight:700;font-size:14px;text-align:center;border-inline-start:1px solid var(--line);transition:background .12s}
+.lib-i:first-child{border-inline-start:0}
+.lib-i svg.ic{width:24px;height:24px;color:#164C78}
+.lib-i:hover{background:var(--surface-2)}
+.lib-i:hover svg.ic{color:#B8913F}
+.lib-i:focus-visible{outline:2px solid #B8913F;outline-offset:-2px}
+@media (max-width:640px){.libs-g{grid-template-columns:repeat(3,1fr)}.lib-i{border-top:1px solid var(--line)}.lib-i:nth-child(-n+3){border-top:0}.lib-i:nth-child(4){border-inline-start:0}}
+.lcards{display:grid;gap:10px;margin-top:12px}
+.lcard{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-inline-start:3px solid #164C78;border-radius:8px;padding:14px 16px;background:var(--surface);min-width:0}
+.lcard.sub{border-inline-start-color:#B8913F}
+.lcard .grow{min-width:0}
+.lcard b{display:block;font-size:15px;line-height:1.5}
+.lcard .lt{flex:none;min-width:64px;text-align:center;font:700 11.5px/1 var(--f-body);color:#164C78;border:1px solid #164C78;border-radius:4px;padding:6px 6px}
+.lcard.sub .lt{color:#8a6a2a;border-color:#B8913F}
+.lcard .lact{display:flex;gap:8px;flex:none}
+@media (max-width:640px){.lcard{flex-wrap:wrap}.lcard .grow{flex:1 1 calc(100% - 80px)}.lcard .lact{width:100%;justify-content:flex-end}}
+.lsect{margin-top:26px}.lsect:first-of-type{margin-top:14px}

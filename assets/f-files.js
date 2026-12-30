@@ -40,7 +40,7 @@
   async function upload(file, o, onp) {
     if (file.size > MAX) throw new Error(document.documentElement.lang === "en" ? "The file must not exceed 4 MB" : "حجم الملف يجب ألا يتجاوز 4 ميغابايت");
     if (!file.size) throw new Error(document.documentElement.lang === "en" ? "The file is empty" : "الملف فارغ");
-    const b = await F.rpc("f_upload_begin", { p_assessment: o.assessment, p_role: o.role, p_name: file.name, p_mime: file.type || guessMime(file.name), p_size: file.size, p_enrollment: o.enrollment || null });
+    const b = await F.rpc("f_upload_begin", { p_assessment: o.assessment, p_role: o.role, p_name: file.name, p_mime: file.type || guessMime(file.name), p_size: file.size, p_enrollment: o.enrollment || null, p_material: o.material || null, p_attempt: o.attempt || null });
     try {
       for (let off = 0; off < file.size; off += UP) {
         await F.rpc("f_upload_chunk", { p_file: b.id, p_b64: await b64(file.slice(off, off + UP)) });

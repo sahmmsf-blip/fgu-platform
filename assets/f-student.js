@@ -108,6 +108,7 @@
     if (k !== "assignment" && W.a) { const chg = W.local || W.dirty; flushDraft(); W.a = null; if (chg) refreshHome().then(() => { if (!location.hash.startsWith("#/assignment/") && D.home) route(); }); }
     if (!D.en) { $("dash").innerHTML = emptyBox("users", T("لم تُسجَّل في أي مقرر بعد", "You are not enrolled in any course yet"), T("راجع المحاضر ليضيفك إلى شعبتك.", "Ask your lecturer to add you to your section.")); return; }
     if (k === "assignment" && arg) { pAssignment(arg); return; }
+    if (k === "m" && arg && LIB.icon(arg)) { $("dash").innerHTML = pLib(arg); wire(); return; }
     const fn = { marks: pMarks, quizzes: pQuizzes, assignments: pAssignments, objectives: pObjectives, outcomes: pOutcomes, me: pMe, materials: pMaterials, attendance: pAttendance, news: pNews }[k];
     $("dash").innerHTML = fn ? fn() : dashHome();
     wire();
@@ -154,6 +155,7 @@
         const dt = n.kind === "present" ? (n.lecture_on ? new Date(n.lecture_on + "T00:00:00").toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "ar", { weekday: "long", day: "numeric", month: "long" }) : "") : (n.due_at ? fmtDT(n.due_at, true) : "");
         const lead = n.kind === "present" ? T("عليك الشرح", "You are presenting") + (dt ? T(" في محاضرة ", " in the lecture on ") + dt : "") + ": " : (dt ? T("قبل ", "Before ") + dt + ": " : "");
         return `<div class="ann-i"><span class="pill ${n.kind === "present" ? "open" : "warn"}">${n.kind === "present" ? T("جدول الشرح", "Presentation") : T("مطلوب", "To do")}</span> <span class="tiny">${esc(lead)}</span><b>${esc(n.title)}</b>${n.body ? `<div class="tiny" style="white-space:pre-wrap">${esc(n.body)}</div>` : ""}</div>`; }).join("")}</div>`;
+    out += libStrip();   // 1.9: مواد المقرر قبل الإعلانات
     const anns = D.en.announcements || [];
     if (anns.length) out += `<div class="card pad ann" style="margin-bottom:14px"><div class="row sp"><b>${ic("bell", "sm")} ${T("إعلانات المحاضر", "Announcements")}</b>${anns.length > 2 ? `<button class="btn sm ghost" data-go="news">${T("كل الإعلانات", "All announcements")} (${anns.length})</button>` : ""}</div>
       ${anns.slice(0, 2).map((a) => `<div class="ann-i">${a.pinned ? `<span class="pill warn">${T("مثبّت", "Pinned")}</span> ` : ""}<b>${esc(a.title)}</b> <span class="tiny">${esc(ago(a.created_at))}</span>${a.body ? `<div class="tiny" style="margin-top:4px">${U.lines(a.body)}</div>` : ""}</div>`).join("")}</div>`;
@@ -182,7 +184,6 @@
       <button class="btn sm primary" data-go="objectives" style="margin-top:8px">${T("خريطة أهدافي كاملة", "My full objectives map")}</button></div></div>`;
     const tiles = [
       ["quizzes", "file", T("الاختبارات", "Quizzes & exams"), openQ().length ? T("اختبار مفتوح الآن — ادخل وابدأ", "A quiz is open now — go in and start") : T("الاختبارات المفتوحة والسابقة ومحاولاتك", "Open and past quizzes and your attempts"), openQ().length || null, !!openQ().length],
-      ["@practice/index.html", "layers", T("الاختبارات التدريبية", "Practice tests"), T("تدرّب على كل فصل بثلاثة نماذج، مع الشرح بعد كل سؤال", "Practise each chapter in three forms, with an explanation after every question"), null],
       ["assignments", "inbox", T("الواجبات", "Assignments"), asgTodo().length ? T(asgTodo().length + " واجب بانتظار تسليمك", asgTodo().length + " assignment(s) waiting for you") : asgs().length ? T("واجباتك وتسليماتك وملاحظات المحاضر", "Your assignments, submissions and feedback") : T("لا واجبات منشورة بعد", "No published assignments yet"), asgTodo().length || null, !!asgTodo().length],
       ["marks", "award", T("علاماتي", "My marks"), s.total != null ? T("مجموعك حتى الآن " + nf(s.total, 1) + " من " + nf(s.wsofar || 0, 0), "Your total so far: " + nf(s.total, 1) + " of " + nf(s.wsofar || 0, 0)) : T("لم تُرصد علامات بعد", "No marks yet"), null],
       ["materials", "book", T("المحاضرات والمواد", "Lectures & materials"), (D.en.materials || []).length ? T((D.en.materials || []).length + " مادة من المحاضر", (D.en.materials || []).length + " item(s) from your lecturer") : T("الشرائح والملخصات والروابط", "Slides, summaries and links"), null],
@@ -252,27 +253,55 @@
       <span class="row" style="gap:8px">${+l.contrib || +l.contrib_min ? `<span class="tiny">${T("مداخلات ", "Contributions ")}${l.contrib}${+l.contrib_min ? " · " + nf(+l.contrib_min, 1) + T(" د", " min") : ""}</span>` : ""}<span class="pill ${SL[l.status][1]}">${SL[l.status][0]}</span></span></div>`).join("")}</div>`;
     return h;
   }
-  // بنوك الاختبارات التدريبية: ملفات practice/question_bank_chNN.csv أو .json، تُكتشف تلقائيًّا (1.8)
-  function practiceBanks() {
-    if (D.prac) return D.prac;
-    D.prac = Promise.all(Array.from({ length: 10 }, (_, i) => i + 1).map(async (n) => {
-      for (const ext of [".csv", ".json"]) { try { const r = await fetch("practice/question_bank_ch" + String(n).padStart(2, "0") + ext, { method: "HEAD", cache: "no-cache" }); if (r.ok) return n; } catch (e) { } }
-      return 0; })).then((x) => (D.pracList = x.filter(Boolean)));
-    return D.prac;
+
+  // ===== 1.9: مواد المقرر من المستودع (materials/) — خمس أيقونات =====
+  // نتيجة كل أيقونة تُحمَّل مرة في الجلسة؛ وعند وصولها تُعاد رسم الصفحة إن كان الطالب ما زال عليها
+  function libGet(k) {
+    D.lib = D.lib || {};
+    if (D.lib[k] === undefined) { D.lib[k] = null; LIB.load(k, D.en.course).then((L) => { D.lib[k] = L; const hsh = location.hash || "";
+      if (hsh === "#/m/" + k || (k === "practice" && hsh.startsWith("#/materials"))) route(); }); }
+    return D.lib[k];
+  }
+  function libStrip(inPage) {
+    return `<div class="libs${inPage ? " in" : ""}"><div class="libs-h">${T("مواد المقرر", "Course materials")}</div><div class="libs-g">${LIB.ICONS.map((x) =>
+      `<a class="lib-i" href="#/m/${x.k}">${ic(x.ic)}<span>${T(x.t[0], x.t[1])}</span></a>`).join("")}</div></div>`;
+  }
+  function pLib(k) {
+    const I = LIB.icon(k), L = libGet(k);
+    const subs = { syllabus: T("أهداف المقرر وخطته الأسبوعية وتوزيع العلامات", "Course objectives, weekly plan and grading"), summaries: T("ملخص لكل فصل بالعربية مع المصطلحات الإنجليزية", "A summary of each chapter in Arabic with the English terms"),
+      practice: T("للتدريب فقط ولا تُرصد. تفتح بنقرة دون تسجيل دخول.", "Practice only, not graded. Open in one click, no sign-in."), project: T("نموذج كل جزء من مشروعك ومثاله المحلول، وتسليمه على المنصة", "The template for each part of your venture, its worked example, and where to submit it"),
+      guides: T("أدلة تساعدك في أعمال المقرر", "Guides to help you with the course work") };
+    let h = crumb(T(I.t[0], I.t[1]), subs[k], "materials");
+    if (L === null) return h + `<div class="card pad tiny">${T("جارٍ تحميل الملفات…", "Loading files…")}</div>`;
+    if (!L.length) return h + emptyBox(I.ic, T("لا ملفات هنا بعد", "No files here yet"), T("تظهر الملفات هنا عندما يضيفها المحاضر.", "Files appear here when your lecturer adds them."));
+    const TY = { pdf: "PDF", docx: "Word", html: T("صفحة تدريب", "Practice page") };
+    const card = (x) => `<div class="lcard"><span class="lt">${esc(TY[x.type])}</span><div class="grow"><b>${esc(T(x.ar, x.en))}</b>
+        <div class="tiny">${esc(T(x.subAr, x.subEn))}${x.size ? ` · <span class="num">${esc(FF.size(x.size))}</span>` : ""}</div></div>
+      <div class="lact">${x.type === "html" ? `<a class="btn sm primary" href="${esc(x.url)}" target="_blank" rel="noopener">${T("ابدأ", "Start")}</a>`
+        : `${x.type === "pdf" ? `<a class="btn sm outline" href="${esc(x.url)}" target="_blank" rel="noopener">${ic("eye", "sm")}${T("عرض", "View")}</a>` : ""}<a class="btn sm ${x.type === "pdf" ? "ghost" : "primary"}" href="${esc(x.url)}" download="${esc(LIB.fileName(x.url))}">${ic("download", "sm")}${T("تنزيل", "Download")}</a>`}</div></div>`;
+    if (k !== "project") return h + `<div class="lcards">${L.map(card).join("")}</div>`;
+    // «مشروعك»: كل مجموعة (الفصلان 1 و2، الفصل 3…) معًا، ومعها زر التسليم إن كانت مهمتها منشورة
+    const G = [...new Set(L.map((x) => x.grp))];
+    return h + G.map((g) => { const X = L.filter((x) => x.grp === g), p = X[0].p, ttl = "طبّق على مشروعك – " + p.ar;
+      const a = asgs().find((y) => y.title === ttl), st = a ? aStatus(a) : null;
+      return `<div class="sect lsect"><h3>${esc(T(ttl, "Apply to Your Venture – " + p.en))}</h3><div class="lcards">${X.map(card).join("")}
+        ${a ? `<div class="lcard sub"><span class="lt">${T("تسليم", "Submit")}</span><div class="grow"><b>${T("سلّم عملك على المنصة", "Submit your work on the platform")}</b>
+          <div class="tiny">${T("موعد التسليم", "Due")}: ${esc(dueTxt((a.state && a.state.due) || a.close_at))} · <span class="pill ${st[0]}">${esc(st[1])}</span></div></div>
+          <div class="lact"><button class="btn sm primary" data-go="assignment/${a.id}">${a.version ? T("افتح التسليم", "Open submission") : T("سلّم", "Submit")}${ic("left", "sm")}</button></div></div>` : ""}</div></div>`; }).join("");
   }
   function pMaterials() {
     const M0 = D.en.materials || [];
-    if (!D.pracList) practiceBanks().then(() => { if ((location.hash || "").startsWith("#/materials")) route(); });
-    const P = D.pracList || [];
+    const PL = libGet("practice"), P = (PL || []).map((x) => x.ch);
     let h = crumb(T("المحاضرات والمواد", "Lectures & materials"), T("الشرائح والملخصات والروابط التي ينشرها المحاضر", "Slides, summaries and links published by your lecturer"));
-    if (!M0.length && !P.length) return h + emptyBox("book", T("لا مواد منشورة بعد", "No materials published yet"), "");
+    h += libStrip(true);
+    if (!M0.length && !P.length) return h;
     const cat = (m) => m.category || (m.chapter ? "chapter" : "general");
     const groups = [["general", T("عام", "General")]];
     const chs = [...new Set(M0.filter((m) => cat(m) === "chapter").map((m) => +m.chapter).concat(P))].sort((x, y) => x - y);
     chs.forEach((n) => groups.push(["ch" + n, T("الفصل ", "Chapter ") + n]));
     groups.push(["project", T("المشروع", "Project")]);
     const of = (g) => M0.filter((m) => (g.startsWith("ch") ? cat(m) === "chapter" && +m.chapter === +g.slice(2) : cat(m) === g));
-    const prac = (n) => `<div class="li"><div class="grow"><b>${T("اختبار تدريبي — الفصل ", "Practice test — Chapter ")}${n}</b><div class="tiny">${T("ثلاثة نماذج، والشرح بعد كل سؤال. لا يُرصد في علاماتك.", "Three forms, with an explanation after every question. Not counted in your marks.")}</div></div><a class="btn sm primary" href="practice/quiz.html?c=${n}">${T("ابدأ", "Start")}</a></div>`;
+    const prac = (n) => { const x = PL.find((y) => y.ch === n); return `<div class="li"><div class="grow"><b>${esc(T(x.ar, x.en))}</b><div class="tiny">${esc(T(x.subAr, x.subEn))}</div></div><a class="btn sm primary" href="${esc(x.url)}" target="_blank" rel="noopener">${T("ابدأ", "Start")}</a></div>`; };
     return h + groups.map(([g, title]) => { const L = of(g), pn = g.startsWith("ch") && P.includes(+g.slice(2)) ? +g.slice(2) : 0;
       if (!L.length && !pn) return "";
       return `<div class="sect"><h3>${title}</h3><div class="list card">${L.map((m) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>${esc(m.title)}</b>
@@ -554,6 +583,7 @@
     : A.late === "free" ? T(`يُقبل بعد الموعد بلا خصم${A.cutoff_at ? " حتى " + fmtDT(A.cutoff_at) : ""}، ويُعلَّم متأخرًا`, `Late work accepted without deduction${A.cutoff_at ? " until " + fmtDT(A.cutoff_at) : ""}, marked as late`)
     : T("لا يُقبل التسليم بعد الموعد", "No submissions after the due date");
   const asgs = () => (D.en && D.en.assignments) || [];
+  const dueTxt = (d) => (d ? fmtDT(d) : T("نهاية الفصل الدراسي", "End of the semester"));
   const asgTodo = () => asgs().filter((a) => a.state && a.state.can_edit && !a.excused && (a.version === 0 || a.dirty || a.state.reopen));
   function aStatus(a) {
     const s = a.state || {};
@@ -573,7 +603,7 @@
     return h + '<div class="panel-grid">' + A.map((a) => { const st = aStatus(a), due = (a.state && a.state.due) || a.close_at;
       return `<div class="card xcard"><div class="row sp"><div class="ttl">${esc(a.title)}</div><span class="pill ${st[0]}">${esc(st[1])}</span></div>
         <div class="tiny" style="margin:6px 0">${esc(a.component_key ? comp({ key: a.component_key, title: a.component }) : a.component || "")}</div>
-        <div class="tiny">${T("موعد التسليم", "Due")}: <b>${esc(fmtDT(due))}</b>${a.state && a.state.can_edit && due ? " · " + esc(ago(due)) : ""}</div>
+        <div class="tiny">${T("موعد التسليم", "Due")}: <b>${esc(dueTxt(due))}</b>${a.state && a.state.can_edit && due ? " · " + esc(ago(due)) : ""}</div>
         <button class="btn ${a.state && a.state.can_edit && !a.excused && (a.version === 0 || a.dirty) ? "primary" : "outline"} block" style="margin-top:10px" data-go="assignment/${a.id}">${a.state && a.state.can_edit && !a.excused ? (a.version ? T("افتح التسليم", "Open submission") : T("ابدأ الواجب", "Start assignment")) : T("التفاصيل والعلامة", "Details and mark")}${ic("left", "sm")}</button></div>`; }).join("") + "</div>";
   }
 
@@ -599,7 +629,9 @@
     drawA();
   }
   function rubTable(P, sel) {
-    return `<div class="rubwrap"><table class="rub"><thead><tr><th>${T("المعيار", "Criterion")}</th>${RLn().map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
+    // 1.9: أسماء المستويات كما حفظها المحاضر (مثل متقن/جيد/جزئي/بداية)، وإلا الأسماء العامة
+    const LN = !en() && P[0] && (P[0].levels || []).length === 4 && P[0].levels.every((l) => l.name) ? P[0].levels.map((l) => esc(l.name)) : RLn();
+    return `<div class="rubwrap"><table class="rub"><thead><tr><th>${T("المعيار", "Criterion")}</th>${LN.map((n) => `<th>${n}</th>`).join("")}</tr></thead><tbody>
       ${P.map((p) => { const r = sel && sel[p.id]; const k = r ? (r.lvl != null ? r.lvl : -1) : -1;
         return `<tr><td class="cn"><b>${esc(p.label)}</b><span class="lbl-chip" dir="ltr">${p.objective_code}</span> <span class="tiny">${T("من", "of")} ${nf(+p.max, 2)}</span>${r ? `<div style="margin-top:6px"><b class="num" style="color:var(--accent)">${nf(+r.pts, 2)}</b></div>` : ""}</td>
         ${(p.levels || []).map((l, i) => `<td class="lc ${k === i ? "sel" : ""}"><span class="p num">${nf(+l.pts, 2)}</span>${esc(l.desc || "")}</td>`).join("")}</tr>
@@ -613,10 +645,10 @@
     let h = crumb(esc(a.title), esc(c0) + " · " + T("العلامة من ", "Out of ") + nf(+a.max, 2), "assignments");
     // الحالة
     const stt = aStatus({ state: st, excused: sb.excused, released: a.released, graded: !!a.grade, pct: a.grade ? a.grade.score / a.max * 100 : null, version: sb.version || 0, dirty: sb.dirty, late_minutes: sb.late_minutes, open_at: a.open_at });
-    h += `<div class="card pad"><div class="stbox"><div><span>${T("موعد التسليم", "Due")}</span><b>${esc(fmtDT(st.due || a.close_at))}</b>${can && st.due ? `<div class="tiny">${esc(ago(st.due))}</div>` : ""}</div>
+    h += `<div class="card pad"><div class="stbox"><div><span>${T("موعد التسليم", "Due")}</span><b>${esc(dueTxt(st.due || a.close_at))}</b>${can && st.due ? `<div class="tiny">${esc(ago(st.due))}</div>` : ""}</div>
       <div><span>${T("الحالة", "Status")}</span><b><span class="pill ${stt[0]}">${esc(stt[1])}</span></b></div>
       <div><span>${T("آخر تسليم", "Last submission")}</span><b>${sb.version ? T("النسخة ", "Version ") + sb.version + " · " + esc(fmtDT(sb.submitted_at, false)) : "—"}</b>${sb.late_minutes ? `<div class="tiny" style="color:var(--warn)">${T("متأخر ", "Late by ")}${esc(lateStr(sb.late_minutes))}</div>` : ""}</div>
-      <div><span>${T("بعد الموعد", "After the due date")}</span><b style="font-size:13px">${esc(policy(A))}</b></div></div>
+      <div><span>${T("بعد الموعد", "After the due date")}</span><b style="font-size:13px">${esc(st.due || a.close_at ? policy(A) : T("يُعلَن مع موعد التسليم", "Announced with the due date"))}</b></div></div>
       ${sb.extension_until ? `<div class="tipbox tiny" style="margin-top:10px">${T("مدّد لك المحاضر موعد التسليم حتى ", "Your lecturer extended your due date to ")}<b>${esc(fmtDT(sb.extension_until))}</b>.</div>` : ""}
       ${st.reopen ? `<div class="tipbox tiny" style="margin-top:10px">${ic("refresh", "sm")} ${T("طلب منك المحاضر إعادة التسليم حتى ", "Your lecturer asked you to resubmit by ")}<b>${esc(fmtDT(sb.reopen_until))}</b>${sb.reopen_note ? `: «${esc(sb.reopen_note)}»` : "."}</div>` : ""}
       ${sb.excused ? `<div class="tipbox tiny" style="margin-top:10px">${T("أعفاك المحاضر من هذا الواجب؛ لا يُحتسب في علامتك.", "Your lecturer excused you from this assignment; it does not count toward your mark.")}</div>` : ""}</div>`;
